@@ -23,13 +23,14 @@ backend/app/simulator/
   data/scenarios.json   the 12 scenarios (mock data)
   catalogue.py          loads and validates them; decides what the user may see
   prompts.py            persona, coach and feedback prompts
+  facts.py              which facts the model may see on this turn (local, no model call)
   grounding.py          >>> the place where laws will be retrieved later (empty today) <<<
   scoring.py            rubric maths, quote check, progress
   service.py            sessions, turns, hints, feedback, progress
   db.py, models.py      the simulator's own SQLite database (sim_sessions, sim_turns)
   errors.py             "busy, try again" and the other friendly errors
 backend/app/api/v1/simulator.py     the routes
-backend/app/tests/unit/test_simulator.py     54 tests, the model is always a fake
+backend/app/tests/unit/test_simulator.py     74 tests, the model is always a fake
 frontend/src/features/practice-simulator/    library, session, report, progress, speech.js, urdu.css
 scripts/simulator/seed_demo.py      demo users and databases without PostgreSQL
 scripts/simulator/live_smoke.py     live check with a token budget
@@ -40,13 +41,21 @@ scripts/simulator/live_smoke.py     live check with a token budget
 | Block | Holds | Used for |
 |---|---|---|
 | `case_file` | `facts`, `evidence`, `documents`. `user_sees` says which parts the user sees (in an interview only the intake note). | the judge's file; shown in full in the report |
-| `fact_sheet` | `known` (may be said) and `hidden` (revealed only to a precise question). The AI answers **only** from it, else says "I don't remember" (judge: "That is not in the file before me"; Urdu: "مجھے یاد نہیں"). | the AI's persona |
+| `fact_sheet` | numbered `facts`, each `public` or `hidden`; each hidden fact has `triggers` (English and Urdu words or phrases); and a `does_not_know` list. The model sees only the facts selected for the turn (below). If a fact is not in front of it, it says "I don't remember" (judge: "That is not in the file before me"; Urdu: "مجھے یاد نہیں"). | the AI's persona |
 | `opposing_theory` | the other side's theory, `argument_points`, `weak_spots` | put by the judge as OPPOSING COUNSEL (oral argument only) |
 | `expected_points` | `issues_to_raise`, `questions_to_ask`, `laws_to_cite` | the marker's guide; shown to the user only after the session |
 | `retrieval_hints` | search phrases for the knowledge base | **unused today** |
 
 The fact sheet, opposing theory and expected points never leave the server while a session runs (a test checks
 that no hidden fact, argument point or expected question appears in `GET /simulator/scenarios`).
+
+**What the model is shown (`facts.select`).** The model is never given the whole fact sheet. Each turn the server
+picks, locally and with no model call, all the public facts plus **at most two** hidden facts whose triggers match the
+user's latest message (most matching triggers first; English triggers match at the start of a word, so `visit` also
+matches `visited`; Urdu triggers match anywhere, after Arabic letter variants are made equal). Every other hidden fact
+stays on the server, so it cannot leak. The prompt also lists what the character does not know. A fact that was shown
+on one turn is not shown on the next unless the new message triggers it again; consistency over turns comes from the
+"what you said earlier" note.
 
 ## The flow of one turn, function by function
 
@@ -61,19 +70,24 @@ that no hidden fact, argument point or expected question appears in `GET /simula
 6. `_older_ai_statements`: what the AI said earlier that fell outside the 8-message window (up to 8 lines, 140
    characters each), so it stays consistent over 10+ turns.
 7. `grounding.authorities_for`: **the knowledge-base hook. It returns an empty list today.**
-8. `prompts.build_system`: role, case file (judge only), fact sheet, the other side's case (judge only), how to act,
+8. `prompts.build_system` calls `facts.select` with the user's message and builds the prompt from: role, case file (judge
+   only), **the selected numbered facts and the does-not-know list**, the other side's case (judge only), how to act,
    the language rule, earlier statements, and two rules driven by the turn, never by what the user wrote: on the
    **first exchange** the judge must try for reconciliation, and in lawyer mode a judge **interrupts** an answer of
    more than 45 words.
 9. `_ask` makes the one model call through the existing `AIClient.chat` (`reasoning_effort="low"`, 450 token cap). A
    429 or any provider failure becomes `SimulatorBusy` (503, "The simulator is busy right now. Wait about a minute and
    send your answer again. Nothing you said was lost.").
-10. `split_speaker` (oral argument): the reply starts `JUDGE:` or `OPPOSING COUNSEL:`; the tag becomes the turn's
-    `persona`. `cap_reply` removes markdown, stage directions and labels and keeps at most 3 sentences and 70 words
-    (Urdu: 2 sentences, 40 words; the Urdu full stop `۔` and question mark `؟` count as sentence ends).
-11. `_add_turn` twice and one commit. **Nothing is saved when the call fails**, so a retry never duplicates.
-12. Back in the browser: `append` adds both turns to the transcript and `say` speaks the reply with
-    `speech.speak`, in a voice for the persona.
+10. `split_turns` (oral argument): the reply starts with `JUDGE:` or `OPPOSING COUNSEL:`, and the tag becomes the turn's
+    `persona`. **A tag in the middle of a reply splits it**: one turn per speaker, each with its own persona, its own
+    bubble and its own voice. `cap_reply` then removes markdown, stage directions and labels and limits each turn:
+    client and witness 3 sentences / 70 words (Urdu 2 / 40); **judge and opposing counsel 2 sentences / 45 words** (the
+    prompt asks for at most 2 short sentences and one question). A reply is **only cut at a sentence end**: a sentence
+    cut off by the token limit is dropped, and a first sentence longer than the word limit is kept whole. The Urdu full
+    stop `۔` and question mark `؟` count as sentence ends.
+11. `_add_turn` once for the user and once per speaker, and one commit. **Nothing is saved when the call fails**, so a retry never duplicates.
+12. Back in the browser: `append` adds the user turn and every AI turn (`ai_turns`) to the transcript, and `say` speaks
+    them in order with `speech.speak`, each in the voice for its own persona.
 
 Coach hint: `hint` (student mode only) makes one small call with the last six lines and the expected points, and
 returns at most 30 words in English.
@@ -99,6 +113,12 @@ The code, not the model, decides what is kept (`scoring.normalise`): scores are 
 (0 to 100) is computed here** from the weights (a missing criterion is left out and the weights re-spread); a quote
 that is not in the user's own words is dropped and never shown as theirs (`quote_verified`); lists are trimmed. Bands:
 80+ Strong, 60+ Good, 40+ Developing, below that Needs work. Sessions under 3 answers are flagged as less reliable.
+**Anchors.** The marker is given what a 3, a 6 and a 9 look like for each criterion (for example clarity: 3 = vague,
+rambling, leading or compound lines; 6 = understandable but wordy; 9 = short, plain, one point per line), is told that
+most sessions fall between 3 and 7, that vague, leading, accusatory or off-topic lines score 4 or less, and that
+relevance cannot be above 4 if none of the expected issues or questions were raised. The anchors are in
+`prompts.RUBRIC` and a test checks every criterion has all three.
+
 The `laws_to_cite` list is **unchecked**: the marker is told not to mark a different reasonable approach wrong.
 The report says on every view that the scores are AI-generated, a learning aid, not an assessment and not legal advice.
 
@@ -170,11 +190,13 @@ listens on ports 8000 and 5173**, so do not use it if another project runs there
 
 ## Tests
 
-`pytest app/tests/unit/test_simulator.py`: 54 tests, no model calls (the model is a fake, and a guard fails any test
+`pytest app/tests/unit/test_simulator.py`: 74 tests, no model calls (the model is a fake, and a guard fails any test
 that reaches the real client). They cover the catalogue (12 scenarios, family topics only, structure, secrets hidden,
 reconciliation opening in both languages), access (clients refused, sessions private), the turn flow (saved together,
 nothing saved on failure, 12-turn window and consistency note, time limit, interruption rule, first-exchange
-reconciliation, `JUDGE` and `OPPOSING COUNSEL` tags, fact-sheet rule), coach hints, feedback (stored, quote check,
+reconciliation, `JUDGE` and `OPPOSING COUNSEL` tags and splitting of an inner tag, fact selection: a hidden fact is absent from the
+prompt until its trigger appears, at most two are shown, English prefix and Urdu triggers, and **every scenario is
+checked with neutral questions to confirm no hidden fact is shown**, judge length and sentence-end cuts), coach hints, feedback (stored, quote check,
 retry after busy or unreadable), progress, the rubric maths, Urdu (session language, switching, 2-sentence cap with
 `۔`, English feedback, Urdu quote check) and the grounding hook. The frontend passes `npm run lint` and `npm run build`.
 
@@ -182,10 +204,28 @@ retry after busy or unreadable), progress, the rubric maths, Urdu (session langu
 
 | What | Result |
 |---|---|
-| Backend tests | 54 passed (about 78 s) |
+| Backend tests | 74 passed (about 2 minutes) |
 | Real-browser UI check (headless Chrome, no model) | library 12 scenarios; topic filter and mode filter work; Urdu session renders right to left in Nastaliq; typed answer in Urdu kept after a failed send; English/Urdu switch works; progress empty state |
 | Voice | not testable in the headless browser (0 voices, no microphone) |
-| Groq tokens per English turn / per Urdu turn, a full session, feedback | **not measured yet**: needs `GROQ_API_KEY`. Run `scripts/simulator/live_smoke.py --log <backend log>`; it stops at a budget of 15,000 tokens |
+| First live run (10 witness turns, 3 Urdu turns, 4 judge turns, 4 client turns, 1 feedback) | found: the client gave away several hidden facts to an open question, the witness invented a school report, one judge reply held two speakers, judge replies were long. English turn about 575 tokens on average (484 to 651 as the history grows); Urdu turn 584 on average (3 turns), about 16% more than an English turn at the same turn number (552/563/638 against 484/491/536); feedback 1,509 tokens |
+| Second live run, after the fixes (one token meter, hard cap 8,000, **7,807 used**) | below |
+
+**Second live run (`scripts/simulator/live_smoke.py`; the full output was shown in the session and is saved in `live_run2.json` outside the repo):**
+
+| Check | Result |
+|---|---|
+| Feedback calibration: a deliberately poor 5-turn session (vague, leading, off the point) | **30.0** ("Needs work"; all five criteria scored 3) |
+| The same for a good 5-turn session (closed, single-fact questions) | **84.0** ("Strong"; scores 9, 6, 9, 9, 9) |
+| Client: first answer to "tell me in your own words what happened" | the server showed the model only public facts 1 to 3; the reply used only those (2 sentences) and revealed no hidden fact |
+| Witness, 5 turns | replies of 3 to 9 words; "where did you stay" and "have you seen his school report" were answered "I don't remember" (before the fix the witness invented a school report); a hidden fact appeared only on the turn whose question triggered it |
+| Judge, 2 turns (the third was stopped by the token guard) | 1 sentence (22 words) and 2 sentences (27 words); no reply passed 2 sentences |
+| Tokens per turn | client first answer 512; witness 464, 487, 509, 525, 566; judge 763 and 780; each feedback call 1,545 and 1,656 |
+
+What this does **not** show: the poor and good sessions were scored once each, so there is no measure of how much a
+score varies between runs; their AI lines were canned (only the feedback call was real); the good session's 9 for
+legal accuracy is generous for a cross-examination with no legal claim in it. The split of an inner speaker tag was
+verified by tests with a fake model, not live (the third judge turn, where the other side's counsel usually speaks, was
+not run). The 10+ turn run was not repeated, and no judge or client session was run for 10 turns.
 
 ## Demo script (5 minutes, three scenarios)
 
