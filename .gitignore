@@ -130,3 +130,6 @@ _to_review/backend/faiss_judgments_meta.json
 
 # Private notes (presentation prep): never committed
 _private/
+
+# Practice Simulator launcher: the windows it opened (scripts/start_simulator.ps1)
+scripts/.simulator_pids.json
