@@ -8,6 +8,7 @@ import {
   FileText,
   PenLine,
   Library,
+  Gavel,
   LogOut,
   Menu,
   X,
@@ -23,7 +24,7 @@ import Wordmark from "@/components/common/Wordmark";
 // action sit at the top of the content column, as in the Cases mockup.
 //
 // Nav lists only modules that exist. Placeholder routes (clients, schedule,
-// notifications, library, progress, practice simulator, profile) stay
+// notifications, library, progress, profile) stay
 // routable but are not linked — no UI for features that aren't built.
 
 const NAV_BY_ROLE = {
@@ -35,6 +36,7 @@ const NAV_BY_ROLE = {
     { to: ROUTES.KNOWLEDGE_BASE, label: "Knowledge Base", icon: Library },
     { to: ROUTES.DOCUMENTS, label: "Documents", icon: FileText },
     { to: ROUTES.CONTRACTS, label: "Contracts", icon: PenLine },
+    { to: ROUTES.PRACTICE, label: "Practice Simulator", icon: Gavel },
   ],
   [ROLES.CLIENT]: [
     { to: ROUTES.CLIENT_DASHBOARD, label: "Dashboard", icon: Home },
@@ -50,6 +52,7 @@ const NAV_BY_ROLE = {
     { to: ROUTES.CHATBOT, label: "AI Chat", icon: MessageSquare },
     { to: ROUTES.RESEARCH, label: "Research", icon: Search },
     { to: ROUTES.KNOWLEDGE_BASE, label: "Knowledge Base", icon: Library },
+    { to: ROUTES.PRACTICE, label: "Practice Simulator", icon: Gavel },
   ],
 };
 

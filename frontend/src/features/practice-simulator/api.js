@@ -1,0 +1,27 @@
+import client from "@/api/client";
+import { ENDPOINTS } from "@/api/endpoints";
+
+// Turns, hints and feedback wait for the language model: allow up to 90 s.
+const MODEL_TIMEOUT = { timeout: 90_000 };
+
+export const simulatorApi = {
+  scenarios: (params = {}) =>
+    client.get(ENDPOINTS.simulator.scenarios, { params }).then((r) => r.data),
+  start: (scenarioId) =>
+    client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId }).then((r) => r.data),
+  session: (id) => client.get(ENDPOINTS.simulator.session(id)).then((r) => r.data),
+  sendTurn: (id, text) =>
+    client.post(ENDPOINTS.simulator.turns(id), { text }, MODEL_TIMEOUT).then((r) => r.data),
+  hint: (id) => client.post(ENDPOINTS.simulator.hint(id), null, MODEL_TIMEOUT).then((r) => r.data),
+  end: (id) => client.post(ENDPOINTS.simulator.end(id), null, MODEL_TIMEOUT).then((r) => r.data),
+  report: (id) => client.get(ENDPOINTS.simulator.report(id), MODEL_TIMEOUT).then((r) => r.data),
+  progress: (studentId) => client.get(ENDPOINTS.simulator.progress(studentId)).then((r) => r.data),
+};
+
+// The backend's error shape is { error: { code, message, hint } }.
+export const apiError = (e, fallback = "Something went wrong.") => ({
+  code: e?.response?.data?.error?.code || "",
+  message: e?.response?.data?.error?.message || fallback,
+  hint: e?.response?.data?.error?.hint || "",
+  status: e?.response?.status || 0,
+});

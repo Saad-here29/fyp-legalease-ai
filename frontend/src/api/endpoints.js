@@ -55,6 +55,17 @@ export const ENDPOINTS = {
     updates: "/kb/updates",
     judgment: (docId) => `/kb/judgments/${docId.split("/").map(encodeURIComponent).join("/")}`,
   },
+  simulator: {
+    scenarios: "/simulator/scenarios",
+    sessions: "/simulator/sessions",
+    session: (id) => `/simulator/sessions/${id}`,
+    turns: (id) => `/simulator/sessions/${id}/turns`,
+    hint: (id) => `/simulator/sessions/${id}/hint`,
+    end: (id) => `/simulator/sessions/${id}/end`,
+    report: (id) => `/simulator/sessions/${id}/report`,
+    // FR-PS-04: /students/{id}/progress
+    progress: (studentId) => `/students/${studentId}/progress`,
+  },
   contracts: {
     list: "/contracts",
     draft: "/contracts/draft",
