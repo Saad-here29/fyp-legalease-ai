@@ -34,3 +34,9 @@ Taken with headless Chrome, 1366 x 768 unless the name says otherwise. **01 to 1
 | 25_hearing_khula_1366x768 | the khula hearing: all seats filled |
 
 Screens 18-25 use the canned AI (no model) and the real server voices; what the AI says there proves nothing about the model.
+| 26_session_1366x768 / 1920x1080 | the decluttered session screen: courtroom, stage bar, conversation, answer box and the case tabs, all without scrolling |
+| 27_settings_1366x768 / 1920x1080 | the Settings menu: gavel, voices, projector view, microphone input |
+| 28_preparing_audio_1366x768 | "Court reader is speaking..." while the audio is prepared (no text yet, no seat lit) |
+| 29_audio_failed_text_shown_1366x768 | the audio failed: the text is shown and the screen says so |
+| 30_urdu_mixed_direction_1366x768 / 1920x1080 | an Urdu line with an English case name inside it, right to left |
+
