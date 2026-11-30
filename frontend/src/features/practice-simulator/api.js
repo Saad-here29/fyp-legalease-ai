@@ -7,13 +7,14 @@ const MODEL_TIMEOUT = { timeout: 90_000 };
 export const simulatorApi = {
   scenarios: (params = {}) =>
     client.get(ENDPOINTS.simulator.scenarios, { params }).then((r) => r.data),
-  start: ({ scenarioId, language = "en" }) =>
-    client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId, language }).then((r) => r.data),
+  start: ({ scenarioId, language = "en", hotseat = false }) =>
+    client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId, language, hotseat }).then((r) => r.data),
   setLanguage: (id, language) =>
     client.patch(ENDPOINTS.simulator.language(id), { language }).then((r) => r.data),
   session: (id) => client.get(ENDPOINTS.simulator.session(id)).then((r) => r.data),
-  sendTurn: (id, text) =>
-    client.post(ENDPOINTS.simulator.turns(id), { text }, MODEL_TIMEOUT).then((r) => r.data),
+  // participant: "a" or "b" in two-lawyer mode, left out otherwise
+  sendTurn: (id, text, participant) =>
+    client.post(ENDPOINTS.simulator.turns(id), participant ? { text, participant } : { text }, MODEL_TIMEOUT).then((r) => r.data),
   hint: (id) => client.post(ENDPOINTS.simulator.hint(id), null, MODEL_TIMEOUT).then((r) => r.data),
   end: (id) => client.post(ENDPOINTS.simulator.end(id), null, MODEL_TIMEOUT).then((r) => r.data),
   report: (id) => client.get(ENDPOINTS.simulator.report(id), MODEL_TIMEOUT).then((r) => r.data),

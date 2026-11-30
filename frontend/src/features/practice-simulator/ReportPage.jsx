@@ -61,13 +61,15 @@ export default function ReportPage() {
   }
 
   const { report, scenario, session, transcript, expected } = data;
-  const nameOf = (t) => (t.speaker === "user" ? "You" : SPEAKER_LABEL[t.persona || scenario.ai_speaker]);
+  const nameOf = (t) => (t.speaker === "user"
+    ? (t.participant ? `Lawyer ${t.participant.toUpperCase()}` : "You")
+    : SPEAKER_LABEL[t.persona || scenario.ai_speaker]);
 
   return (
     <AppShell
       eyebrow={`Feedback · ${scenario.mode_label}`}
       title={scenario.title}
-      subtitle={`You played: ${scenario.user_role}.`}
+      subtitle={session.hotseat ? "Two lawyers, one laptop: each lawyer is scored separately." : `You played: ${scenario.user_role}.`}
       headerActions={
         <button onClick={() => again.mutate()} disabled={again.isPending} className="ds-btn-primary">
           {again.isPending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
@@ -83,73 +85,24 @@ export default function ReportPage() {
         </span>
       </p>
 
-      {!report ? (
+      {session.hotseat ? (
+        <div className="grid gap-10 xl:grid-cols-2" data-testid="hotseat-reports">
+          {data.participants.map((p) => (
+            <section key={p.id} aria-label={`${p.label} feedback`} className="min-w-0 rounded-ds border border-ds-rule p-5">
+              <h2 className="ds-h3">{p.label}</h2>
+              <p className="ds-meta mb-4">{p.role}</p>
+              {data.reports?.[p.id] ? (
+                <ReportBody report={data.reports[p.id]} />
+              ) : (
+                <p className="ds-body text-ds-text-2">{p.label} did not speak, so there is nothing to score.</p>
+              )}
+            </section>
+          ))}
+        </div>
+      ) : !report ? (
         <p className="ds-body text-ds-text-2 py-6">{data.note}</p>
       ) : (
-        <>
-          <section className="ds-section grid gap-6 sm:grid-cols-[auto_1fr] items-start">
-            <div>
-              <p className="ds-eyebrow mb-2">Overall</p>
-              <p className="ds-figure">
-                {Math.round(report.overall)}<span className="text-ds-text-2 text-[24px]"> / 100</span>
-              </p>
-              <span className={`${BAND_TAG[report.band]} mt-3`}>{report.band}</span>
-            </div>
-            <div>
-              <p className="ds-eyebrow mb-2">In short</p>
-              <p className="ds-body">{report.summary}</p>
-              {report.stats.short_session && (
-                <p className="ds-meta mt-2">This was a short session ({report.stats.user_turns} answers), so the scores are less reliable.</p>
-              )}
-              {report.stats.over_time && (
-                <p className="ds-meta mt-2">You went over the time limit of {clock(report.stats.time_limit_seconds)}.</p>
-              )}
-            </div>
-          </section>
-
-          <section className="ds-section mt-10" aria-label="Scores by criterion">
-            <h2 className="ds-h3 mb-2">Scores by criterion</h2>
-            <ul>
-              {CRITERIA_ORDER.map((k) => {
-                const c = report.criteria[k];
-                if (!c) return null;
-                return (
-                  <li key={k} className="ds-row">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <p className="ds-h4">{c.label} <span className="ds-meta font-normal">weight {Math.round(c.weight * 100)}%</span></p>
-                      <p className="ds-body font-semibold tabular-nums">{c.score == null ? "Not scored" : `${c.score} / 10`}</p>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-ds-rule" role="img" aria-label={`${c.label}: ${c.score ?? "not scored"} out of 10`}>
-                      <div className="h-2 rounded-full bg-ds-ink" style={{ width: `${(c.score ?? 0) * 10}%` }} />
-                    </div>
-                    {c.comment && <p className="ds-body mt-3">{c.comment}</p>}
-                    {c.quote && (
-                      <blockquote className="mt-2 pl-4 border-l-2 border-ds-seal ds-body text-ds-text-2">
-                        <span className="ds-meta block">Your words</span>
-                        <span className={isUrdu(c.quote) ? "ds-urdu block" : ""} dir={isUrdu(c.quote) ? "rtl" : undefined}>“{c.quote}”</span>
-                      </blockquote>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          <div className="grid gap-10 md:grid-cols-3 mt-10">
-            <ListBlock title="What went well" items={report.strengths} />
-            <ListBlock title="What to improve" items={report.improvements} />
-            <ListBlock title="What you did not find" items={report.missed_points} />
-          </div>
-
-          <section className="ds-section mt-10" aria-label="Session facts">
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-6">
-              <Stat label="Answers" value={report.stats.user_turns} />
-              <Stat label="Words per answer" value={report.stats.avg_words} />
-              <Stat label="Coach hints" value={report.stats.hints_used} />
-              <Stat label="Duration" value={report.stats.duration_seconds != null ? clock(report.stats.duration_seconds) : "–"} />
-            </dl>
-          </section>
-        </>
+        <ReportBody report={report} />
       )}
 
       {expected && (
@@ -210,5 +163,75 @@ function Stat({ label, value }) {
       <dt className="ds-meta">{label}</dt>
       <dd className="ds-h3 tabular-nums">{value}</dd>
     </div>
+  );
+}
+
+// The overall score, the five criteria with the user's own words, and the lists: one lawyer's report.
+function ReportBody({ report }) {
+  return (
+    <>
+      <section className="ds-section grid gap-6 sm:grid-cols-[auto_1fr] items-start">
+        <div>
+          <p className="ds-eyebrow mb-2">Overall</p>
+          <p className="ds-figure">
+            {Math.round(report.overall)}<span className="text-ds-text-2 text-[24px]"> / 100</span>
+          </p>
+          <span className={`${BAND_TAG[report.band]} mt-3`}>{report.band}</span>
+        </div>
+        <div>
+          <p className="ds-eyebrow mb-2">In short</p>
+          <p className="ds-body">{report.summary}</p>
+          {report.stats.short_session && (
+            <p className="ds-meta mt-2">This was a short session ({report.stats.user_turns} answers), so the scores are less reliable.</p>
+          )}
+          {report.stats.over_time && (
+            <p className="ds-meta mt-2">You went over the time limit of {clock(report.stats.time_limit_seconds)}.</p>
+          )}
+        </div>
+      </section>
+
+      <section className="ds-section mt-10" aria-label="Scores by criterion">
+        <h2 className="ds-h3 mb-2">Scores by criterion</h2>
+        <ul>
+          {CRITERIA_ORDER.map((k) => {
+            const c = report.criteria[k];
+            if (!c) return null;
+            return (
+              <li key={k} className="ds-row">
+                <div className="flex items-baseline justify-between gap-4">
+                  <p className="ds-h4">{c.label} <span className="ds-meta font-normal">weight {Math.round(c.weight * 100)}%</span></p>
+                  <p className="ds-body font-semibold tabular-nums">{c.score == null ? "Not scored" : `${c.score} / 10`}</p>
+                </div>
+                <div className="mt-2 h-2 rounded-full bg-ds-rule" role="img" aria-label={`${c.label}: ${c.score ?? "not scored"} out of 10`}>
+                  <div className="h-2 rounded-full bg-ds-ink" style={{ width: `${(c.score ?? 0) * 10}%` }} />
+                </div>
+                {c.comment && <p className="ds-body mt-3">{c.comment}</p>}
+                {c.quote && (
+                  <blockquote className="mt-2 pl-4 border-l-2 border-ds-seal ds-body text-ds-text-2">
+                    <span className="ds-meta block">Your words</span>
+                    <span className={isUrdu(c.quote) ? "ds-urdu block" : ""} dir={isUrdu(c.quote) ? "rtl" : undefined}>“{c.quote}”</span>
+                  </blockquote>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <div className="grid gap-10 md:grid-cols-3 mt-10">
+        <ListBlock title="What went well" items={report.strengths} />
+        <ListBlock title="What to improve" items={report.improvements} />
+        <ListBlock title="What you did not find" items={report.missed_points} />
+      </div>
+
+      <section className="ds-section mt-10" aria-label="Session facts">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+          <Stat label="Answers" value={report.stats.user_turns} />
+          <Stat label="Words per answer" value={report.stats.avg_words} />
+          <Stat label="Coach hints" value={report.stats.hints_used} />
+          <Stat label="Duration" value={report.stats.duration_seconds != null ? clock(report.stats.duration_seconds) : "–"} />
+        </dl>
+      </section>
+    </>
   );
 }

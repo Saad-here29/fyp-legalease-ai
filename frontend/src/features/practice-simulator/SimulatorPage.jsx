@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, Clock, Loader2, Search, TriangleAlert } from "lucide-react";
+import { AlertCircle, Clock, Loader2, Search, TriangleAlert, Users, Wifi } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/store/authStore";
 import { ROLES, ROUTES } from "@/constants";
@@ -118,6 +118,24 @@ export default function SimulatorPage() {
         </span>
       </div>
 
+      <div className="grid gap-4 py-5 border-b border-ds-rule md:grid-cols-2">
+        <p className="flex items-start gap-3 ds-body">
+          <Users className="h-5 w-5 mt-0.5 shrink-0 text-ds-ink" aria-hidden="true" />
+          <span>
+            <strong>Two lawyers, one laptop.</strong> On any hearing scenario, two people can take turns as Lawyer A
+            and Lawyer B, each with their own button. One AI judge answers both, and each lawyer gets separate feedback.
+          </span>
+        </p>
+        <div className="flex items-start gap-3 rounded-ds border border-dashed border-ds-rule bg-ds-sheet/60 p-3" aria-disabled="true" data-testid="coming-next">
+          <Wifi className="h-5 w-5 mt-0.5 shrink-0 text-ds-text-2" aria-hidden="true" />
+          <div>
+            <span className="ds-tag-neutral !h-6 mb-1">Coming next</span>
+            <p className="ds-body">Play with a partner on another device.</p>
+            <p className="ds-meta">Not built yet. Today both lawyers share one laptop.</p>
+          </div>
+        </div>
+      </div>
+
       {isLoading && (
         <p className="flex items-center gap-3 py-10 ds-body text-ds-text-2">
           <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Loading scenarios…
@@ -154,16 +172,33 @@ export default function SimulatorPage() {
               </p>
               <p className="ds-meta mt-1">Goals: {s.learning_goals.join(" · ")}</p>
             </div>
-            <button
-              onClick={() => start.mutate({ scenarioId: s.id, language })}
-              disabled={start.isPending}
-              className="ds-btn-secondary lg:self-center"
-            >
-              {start.isPending && start.variables?.scenarioId === s.id ? (
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              ) : null}
-              Start practice ({language === "ur" ? "اردو" : "English"})
-            </button>
+            <div className="flex flex-col gap-2 lg:self-center">
+              <button
+                onClick={() => start.mutate({ scenarioId: s.id, language })}
+                disabled={start.isPending}
+                className="ds-btn-secondary"
+              >
+                {start.isPending && start.variables?.scenarioId === s.id && !start.variables?.hotseat ? (
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                ) : null}
+                Start practice ({language === "ur" ? "اردو" : "English"})
+              </button>
+              {s.hotseat_available && (
+                <button
+                  onClick={() => start.mutate({ scenarioId: s.id, language, hotseat: true })}
+                  disabled={start.isPending}
+                  className="ds-btn-secondary"
+                  data-testid="start-hotseat"
+                >
+                  {start.isPending && start.variables?.scenarioId === s.id && start.variables?.hotseat ? (
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Users className="h-5 w-5" aria-hidden="true" />
+                  )}
+                  Two lawyers, one laptop
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
