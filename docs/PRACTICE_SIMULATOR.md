@@ -1,0 +1,211 @@
+# Practice Simulator
+
+A prototype for FR-PS-01..04: role-play practice for law students and lawyers, **family law only**, in English or Urdu.
+Everything in it is **mock data, to be reviewed by a lawyer**. The language model is Groq's `openai/gpt-oss-120b`
+(pre-trained; the team did not train it). It does not look up the law yet.
+
+## What it does
+
+| Requirement | What exists |
+|---|---|
+| FR-PS-01, scenarios | 12 invented family-law scenarios in `backend/app/simulator/data/scenarios.json`: khula and dissolution (3), maintenance (2), custody and guardianship (2), dower and dowry (2), talaq (1), second marriage (1), inheritance (1). Modes: client interview (5), cross-examination (3), oral argument before a family-court judge (4). |
+| FR-PS-02, dialogue | A turn-by-turn conversation with the AI as client, witness, or judge (who also speaks for the other side's counsel). Stays in character, 1 to 3 short sentences per turn. |
+| FR-PS-03, feedback | One model call at the end scores five criteria on a fixed rubric, quotes the user's own words and says what to improve. |
+| FR-PS-04, progress | `GET /api/v1/students/{id}/progress` (and `/simulator/progress`): sessions, averages, a trend chart, weakest criterion. |
+
+Student mode: a patient AI and a coach-hint button (5 per session). Lawyer mode: a hostile witness, a judge who
+interrupts long answers, and a time limit; no hints. The mode follows the account's role.
+
+## Files
+
+```
+backend/app/simulator/
+  data/scenarios.json   the 12 scenarios (mock data)
+  catalogue.py          loads and validates them; decides what the user may see
+  prompts.py            persona, coach and feedback prompts
+  grounding.py          >>> the place where laws will be retrieved later (empty today) <<<
+  scoring.py            rubric maths, quote check, progress
+  service.py            sessions, turns, hints, feedback, progress
+  db.py, models.py      the simulator's own SQLite database (sim_sessions, sim_turns)
+  errors.py             "busy, try again" and the other friendly errors
+backend/app/api/v1/simulator.py     the routes
+backend/app/tests/unit/test_simulator.py     54 tests, the model is always a fake
+frontend/src/features/practice-simulator/    library, session, report, progress, speech.js, urdu.css
+scripts/simulator/seed_demo.py      demo users and databases without PostgreSQL
+scripts/simulator/live_smoke.py     live check with a token budget
+```
+
+### A scenario, built for a later grounded version
+
+| Block | Holds | Used for |
+|---|---|---|
+| `case_file` | `facts`, `evidence`, `documents`. `user_sees` says which parts the user sees (in an interview only the intake note). | the judge's file; shown in full in the report |
+| `fact_sheet` | `known` (may be said) and `hidden` (revealed only to a precise question). The AI answers **only** from it, else says "I don't remember" (judge: "That is not in the file before me"; Urdu: "مجھے یاد نہیں"). | the AI's persona |
+| `opposing_theory` | the other side's theory, `argument_points`, `weak_spots` | put by the judge as OPPOSING COUNSEL (oral argument only) |
+| `expected_points` | `issues_to_raise`, `questions_to_ask`, `laws_to_cite` | the marker's guide; shown to the user only after the session |
+| `retrieval_hints` | search phrases for the knowledge base | **unused today** |
+
+The fact sheet, opposing theory and expected points never leave the server while a session runs (a test checks
+that no hidden fact, argument point or expected question appears in `GET /simulator/scenarios`).
+
+## The flow of one turn, function by function
+
+1. `SessionPage.submit` (frontend) takes the text from the box and calls `simulatorApi.sendTurn`, which posts to
+   `POST /api/v1/simulator/sessions/{id}/turns`.
+2. `api/v1/simulator.py: send_turn` runs `_sim_user`, which signs the user in and **closes the main-database session**
+   (no transaction may stay open across a model call), then calls `SimulatorService.send_turn`.
+3. `_owned_session`: the session is yours and active. `_seconds_left`: the lawyer-mode time limit. The turn cap
+   (`SIMULATOR_MAX_USER_TURNS`, 30) is checked.
+4. `_clean_input`: not empty, at most 1,500 characters.
+5. `_turns` and `_chat_messages`: the history as model messages. Coach hints are left out.
+6. `_older_ai_statements`: what the AI said earlier that fell outside the 8-message window (up to 8 lines, 140
+   characters each), so it stays consistent over 10+ turns.
+7. `grounding.authorities_for`: **the knowledge-base hook. It returns an empty list today.**
+8. `prompts.build_system`: role, case file (judge only), fact sheet, the other side's case (judge only), how to act,
+   the language rule, earlier statements, and two rules driven by the turn, never by what the user wrote: on the
+   **first exchange** the judge must try for reconciliation, and in lawyer mode a judge **interrupts** an answer of
+   more than 45 words.
+9. `_ask` makes the one model call through the existing `AIClient.chat` (`reasoning_effort="low"`, 450 token cap). A
+   429 or any provider failure becomes `SimulatorBusy` (503, "The simulator is busy right now. Wait about a minute and
+   send your answer again. Nothing you said was lost.").
+10. `split_speaker` (oral argument): the reply starts `JUDGE:` or `OPPOSING COUNSEL:`; the tag becomes the turn's
+    `persona`. `cap_reply` removes markdown, stage directions and labels and keeps at most 3 sentences and 70 words
+    (Urdu: 2 sentences, 40 words; the Urdu full stop `۔` and question mark `؟` count as sentence ends).
+11. `_add_turn` twice and one commit. **Nothing is saved when the call fails**, so a retry never duplicates.
+12. Back in the browser: `append` adds both turns to the transcript and `say` speaks the reply with
+    `speech.speak`, in a voice for the persona.
+
+Coach hint: `hint` (student mode only) makes one small call with the last six lines and the expected points, and
+returns at most 30 words in English.
+
+Feedback: `end_session`, then `report`, then `_generate_feedback`: `prompts.build_feedback_prompt` (transcript,
+expected points, secret facts, stats), one `AIClient.complete_json` call, `scoring.parse_json`, `scoring.normalise`,
+and the result is stored. Reading the report again makes no new call. If the service was busy, the session is already
+ended and `GET .../report` tries again.
+
+## The rubric
+
+Five criteria, each scored 0 to 10 by the model:
+
+| Criterion | Weight | Judges |
+|---|---:|---|
+| Legal accuracy | 30% | legal points, grounds, procedure; no invented law |
+| Structure | 20% | organised questioning, argument or advice |
+| Clarity | 20% | short, precise, plain wording |
+| Relevance | 15% | serves the scenario's goals and facts |
+| Courtroom etiquette | 15% | tone and forms of address |
+
+The code, not the model, decides what is kept (`scoring.normalise`): scores are clamped to 0..10; the **overall
+(0 to 100) is computed here** from the weights (a missing criterion is left out and the weights re-spread); a quote
+that is not in the user's own words is dropped and never shown as theirs (`quote_verified`); lists are trimmed. Bands:
+80+ Strong, 60+ Good, 40+ Developing, below that Needs work. Sessions under 3 answers are flagged as less reliable.
+The `laws_to_cite` list is **unchecked**: the marker is told not to mark a different reasonable approach wrong.
+The report says on every view that the scores are AI-generated, a learning aid, not an assessment and not legal advice.
+
+## Urdu mode
+
+Chosen per session (library toggle) and switchable during one. **Implemented:** the opening line is in Urdu; the
+model is told to reply in simple spoken Pakistani Urdu in Urdu script, 1 or 2 short sentences, keeping terms such as
+FIR and affidavit in English; Urdu text is right to left in Noto Nastaliq Urdu, **bundled locally** (npm
+`@fontsource/noto-nastaliq-urdu`, SIL OFL 1.1, served from our own build); English words inside an Urdu line fall back
+to IBM Plex Sans. Feedback and coach hints are in English (the user's own Urdu words are quoted).
+
+**Checked in a real browser (headless Chrome):** the Urdu line renders right to left, the computed font is Noto
+Nastaliq Urdu, the font files load from our own host, the Urdu typed box is right to left, a failed send keeps the
+typed text, and the "no Urdu voice" notice shows when the browser has no Urdu voice.
+
+**Not tested, so not claimed:** Urdu speech recognition (`ur-PK`) and an Urdu voice. The test browser has no
+microphone and no voices. Whether a given browser recognises Urdu or has an Urdu voice depends on the browser and the
+operating system. The quality of the model's Urdu, and every Urdu opening line in the scenarios, have not been reviewed
+by a native speaker or a lawyer.
+
+## Voice
+
+Browser Web Speech API only. **Recognition:** push-to-talk (hold the big button or Space), language `en-US` or `ur-PK`.
+What it hears goes into an **editable box**; nothing is sent until the user presses Send. **Speaking:** a different
+voice and pitch for judge, witness, client and counsel. If there is no Urdu voice, Urdu replies are shown as text only
+and the page says so; Urdu text is never read in an English voice. No microphone, no permission, no network or an
+unsupported browser (for example Firefox) gives a plain message and the typed box keeps working.
+
+## The place for laws and judgments (not connected)
+
+`backend/app/simulator/grounding.py: authorities_for` is the marked place. A later version will take a scenario's
+`retrieval_hints` and the advocate's last answer, search the knowledge base (`app/kb`, and the judgments index), and
+return `Authority(kind, citation, text)` items. `prompts.build_system` already puts them under "AUTHORITIES" for the
+**judge and the opposing counsel only** (never a witness or client) and tells them to cite only those; a test covers
+this with a fake. Then `app/ai/citation_check` should check the reply, as the chat does. Until then no law is cited and
+no index is needed.
+
+## Limits
+
+- Groq's free tier: 8,000 tokens a minute and 200,000 a day, shared with the whole app. A turn sends the persona (about
+  500 tokens), at most 8 history messages and the earlier-statements note. Busy means a friendly "try again".
+- The AI plays from a short file. It can still drift or contradict itself; the earlier-statements note only reduces it.
+  Coherence over 10+ turns is tested with a fake model for the mechanics (window size, earlier statements carried);
+  it has **not** been judged with the real model over 10 turns.
+- The judge speaking for the other side is one model playing two roles, tagged per turn.
+- One user at a time per session; no multi-party hearings; no uploading documents; no audio is stored.
+- Scenarios are invented and unreviewed. Statute names are limited to Acts the team believes exist. Do not present any
+  as advice.
+- Feedback language is English even for an Urdu session.
+
+## Run it
+
+Needs `backend/.env` (made from `.env.example`). Without PostgreSQL the demo uses two local SQLite files: the app's
+own (users only) and the simulator's (`sim_sessions`, `sim_turns`). The setup done on this machine:
+
+```powershell
+cd backend
+venv\Scripts\python ..\scripts\simulator\seed_demo.py          # creates both databases and two demo users
+# put your GROQ_API_KEY in backend\.env, then (ports 8000/5173 were busy on this machine, so 8010/5183):
+$env:CORS_ORIGINS="http://127.0.0.1:5183"; venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8010
+cd ..\frontend
+$env:VITE_API_BASE_URL="http://127.0.0.1:8010/api/v1"; npm run dev -- --host 127.0.0.1 --port 5183
+```
+
+Open http://127.0.0.1:5183/login. Demo users: `demo.student@example.com` (student mode) and
+`demo.lawyer@example.com` (lawyer mode), password `Demo@12345`. With a real PostgreSQL `DATABASE_URL`, sign in with a
+real student or lawyer account; `seed_demo.py` refuses to touch PostgreSQL. **`scripts/start_demo.ps1` stops whatever
+listens on ports 8000 and 5173**, so do not use it if another project runs there.
+
+## Tests
+
+`pytest app/tests/unit/test_simulator.py`: 54 tests, no model calls (the model is a fake, and a guard fails any test
+that reaches the real client). They cover the catalogue (12 scenarios, family topics only, structure, secrets hidden,
+reconciliation opening in both languages), access (clients refused, sessions private), the turn flow (saved together,
+nothing saved on failure, 12-turn window and consistency note, time limit, interruption rule, first-exchange
+reconciliation, `JUDGE` and `OPPOSING COUNSEL` tags, fact-sheet rule), coach hints, feedback (stored, quote check,
+retry after busy or unreadable), progress, the rubric maths, Urdu (session language, switching, 2-sentence cap with
+`۔`, English feedback, Urdu quote check) and the grounding hook. The frontend passes `npm run lint` and `npm run build`.
+
+## Measured
+
+| What | Result |
+|---|---|
+| Backend tests | 54 passed (about 78 s) |
+| Real-browser UI check (headless Chrome, no model) | library 12 scenarios; topic filter and mode filter work; Urdu session renders right to left in Nastaliq; typed answer in Urdu kept after a failed send; English/Urdu switch works; progress empty state |
+| Voice | not testable in the headless browser (0 voices, no microphone) |
+| Groq tokens per English turn / per Urdu turn, a full session, feedback | **not measured yet**: needs `GROQ_API_KEY`. Run `scripts/simulator/live_smoke.py --log <backend log>`; it stops at a budget of 15,000 tokens |
+
+## Demo script (5 minutes, three scenarios)
+
+The earlier plan had a bail argument; bail is criminal law, so with the family-law scope it was replaced by a
+family-court hearing. Sign in as the **student**, Chrome or Edge, English.
+
+1. **Witness cross-examination, about 2 min** (Maintenance, "Cross-examining the employer in a maintenance case").
+   Say: the AI is the husband's employer and answers only from its file. Ask: "When did you write the certificate and
+   who asked for it?" then "Do salesmen receive commission?" then "Is commission shown on the slip?" Show: short
+   replies, a refusal to volunteer ("I don't remember" for what is not in the file), the **Coach hint** button, and
+   the transcript. End the session.
+2. **Argument before a judge, about 1.5 min** (Custody and guardianship, "Custody hearing: the welfare of a
+   seven-year-old"). Say: the judge **opens with reconciliation**, as family courts do. Answer: "My Lady, the parents
+   have not been able to agree; my client asks the court to decide on the child's welfare." Then argue for the mother.
+   Show: the judge also puts the father's side as **Opposing counsel**, with a different voice. Switch the language
+   to **اردو** for one turn to show right-to-left Nastaliq; say plainly that voice for Urdu depends on the browser.
+3. **Client interview, about 1.5 min** (Khula and dissolution, "First meeting: a wife who wants to leave"). Ask open
+   questions: "Please tell me what happened." then "What does the nikahnama say about haq mehr?" Show: the client
+   reveals hidden facts only to a precise question. **End and get feedback**: open the report and point out the AI-generated
+   banner, five scores with quotes of your own words, "what you did not find", and "what a strong session would have
+   covered". Finish on **My progress** (the chart fills as you finish sessions).
+
+Keep the AI calls about a minute apart on the free tier. If the screen says "busy", wait and press Send again.
