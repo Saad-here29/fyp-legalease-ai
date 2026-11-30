@@ -179,6 +179,23 @@ as a woman or a man comes from the scenario data (`ai_gender`, `opposing_gender`
   820 px high) the figures shrink so the controls stay near. **Projector view** enlarges the whole page by 20%, and
   **Full screen** shows the scene alone. Animations stop under the system's "reduce motion" setting.
 
+## Client interviews are held in chambers
+
+A client interview is not a hearing, so the screen is not a courtroom. The scene is a small office: **you and the client at
+one desk**, a window and a shelf. There is no judge's bench, no court reader, no opposing counsel, no witness box and no
+gavel. The opening line is scripted and labelled "Chambers": "Interview in chambers. Your client is waiting." (Urdu:
+"چیمبر میں ملاقات۔ آپ کا موکل انتظار کر رہا ہے۔"); there is no "All rise". The name of the room sits in a strip above the
+picture with the clock, not on top of it, so a label can never overlap the bench or a seat (checked at 900, 1366 and 1920
+px for both rooms).
+
+## Urdu full stop
+
+Urdu sentences end with U+06D4 (ARABIC FULL STOP). Noto Nastaliq Urdu draws that mark as a long horizontal stroke, which looks like
+a hyphen but is not one. Our code adds nothing: every quoted Urdu string in the code and data was checked (22 end with U+06D4, 5 with the Urdu
+question mark, the rest with letters or other marks such as ! and ], none with a hyphen or tatweel), and in the browser the last character of
+the client's Urdu opening line was U+06D4 with no ASCII hyphen in the text, in the font Noto Nastaliq Urdu (its own glyph for that
+mark is 26.5 px wide against 8.3 px in a generic font). `docs/demo_screenshots/16_urdu_full_stop_zoom.png` shows it.
+
 ## Two lawyers, one laptop (hot-seat)
 
 On any hearing scenario, the library offers "Two lawyers, one laptop". Two real people share the laptop: **Lawyer A**
@@ -274,6 +291,19 @@ score varies between runs; their AI lines were canned (only the feedback call wa
 legal accuracy is generous for a cross-examination with no legal claim in it. The split of an inner speaker tag was
 verified by tests with a fake model, not live (the third judge turn, where the other side's counsel usually speaks, was
 not run). The 10+ turn run was not repeated, and no judge or client session was run for 10 turns.
+
+**Final live round (real model, one meter over every call, hard cap 8,000, 7,368 used; `scripts/simulator/live_final.py`).** The three
+checks asked for need about 20,000 tokens, so they could not all run; the script ran them in this order and stopped before the cap:
+
+| Check | What happened |
+|---|---|
+| (b) Two lawyers, 3 short turns each | The six turns were written to the database with canned judge lines (**no model call**); the two feedback calls, one per lawyer, were **real** (1,881 and 1,773 tokens). Lawyer A **72.5** ("Good"), Lawyer B **50.0** ("Developing"); each report counted 3 answers; all ten quotes were verified as that lawyer's own words. B's improvements were set against the other side's points. |
+| (c) Urdu hearing, 4 turns and Urdu feedback | **2 of 4 turns** ran (894 and 921 tokens), then the budget left was kept for the feedback (1,899 tokens, scored **43.5**, written in English, all five quotes verified Urdu). Both judge replies were one sentence (32 and 27 words) and ended with ؟ and ۔. **Bug found:** turn 2 began "جج:" (the Urdu word for Judge and a colon), which the code did not remove. |
+| (a) English hearing, 10 turns with opposing counsel | **Not run.** Ten hearing turns need about 8,000 tokens by themselves. Opposing counsel therefore did not speak in this round (it did in the first live run, and in tests with a fake model). |
+
+**Fix for the bug (not re-run live, the budget was spent):** a short Urdu label at the start of a reply is now removed like "Judge:" is,
+and Urdu speaker tags (جج, جسٹس, منصف for the judge; مخالف وکیل, وکیل مخالف, وکیل for counsel) split a reply into separate
+bubbles like the English ones. Tests use the exact reply that failed. Tokens per call: 1,881 / 1,773 / 894 / 921 / 1,899.
 
 **Courtroom scene and two-lawyer mode (screenshots in `docs/demo_screenshots/`, see its README).** Chrome, headless, against
 a canned-AI backend for most of it:
