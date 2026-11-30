@@ -5,8 +5,13 @@ base:
 
     case_file         facts, evidence list, documents (what exists in the case)
     fact_sheet        what the client or witness (or the judge, from the file)
-                      knows: "known" may be said, "hidden" only when asked well.
-                      The AI answers ONLY from it, else "I don't remember".
+                      knows, as numbered facts marked public or hidden. A hidden
+                      fact has trigger topics (English and Urdu). Each turn the
+                      server shows the model only the public facts plus at most two
+                      hidden facts whose triggers match the user's message
+                      (facts.py); the rest never reach the model. "does_not_know"
+                      lists what the character cannot say. The AI answers ONLY from
+                      what it is shown, else "I don't remember".
     opposing_theory   the other side's case theory and argument points
     expected_points   issues to raise, questions to ask, laws to cite (scoring)
     retrieval_hints   search phrases a later version will send to the knowledge
@@ -54,7 +59,7 @@ REQUIRED = (
 )
 NESTED = {
     "case_file": ("facts", "evidence", "documents"),
-    "fact_sheet": ("known", "hidden"),
+    "fact_sheet": ("facts", "does_not_know"),
     "opposing_theory": ("theory", "argument_points", "weak_spots"),
     "expected_points": ("issues_to_raise", "questions_to_ask", "laws_to_cite"),
 }
@@ -83,9 +88,28 @@ def _load() -> dict[str, Any]:
             bad = [k for k in keys if k not in s[block]]
             if bad:
                 raise ValueError(f"scenario {s['id']!r}: {block} is missing {bad}")
+        _check_facts(s)
         if not set(s["user_sees"]) <= set(NESTED["case_file"]):
             raise ValueError(f"scenario {s['id']!r}: user_sees must name case_file keys")
     return data
+
+
+def _check_facts(s: dict[str, Any]) -> None:
+    sheet = s["fact_sheet"]
+    ids = [f.get("id") for f in sheet["facts"]]
+    if ids != list(range(1, len(ids) + 1)):
+        raise ValueError(f"scenario {s['id']!r}: fact ids must be 1, 2, 3, ... in order")
+    if not sheet["does_not_know"]:
+        raise ValueError(f"scenario {s['id']!r}: does_not_know is empty")
+    for f in sheet["facts"]:
+        if f.get("visibility") not in ("public", "hidden") or not f.get("text"):
+            raise ValueError(f"scenario {s['id']!r}: fact {f.get('id')} needs text and visibility")
+        if f["visibility"] == "hidden":
+            trig = f.get("triggers") or {}
+            if not trig.get("en") or not trig.get("ur"):
+                raise ValueError(f"scenario {s['id']!r}: hidden fact {f['id']} needs English and Urdu triggers")
+    if not any(f["visibility"] == "public" for f in sheet["facts"]):
+        raise ValueError(f"scenario {s['id']!r}: no public fact")
 
 
 def notice() -> str:
