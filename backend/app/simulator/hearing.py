@@ -156,12 +156,12 @@ def witness_of(h: dict[str, Any], side: str, witness_id: str | None) -> dict[str
 
 def witness_list(h: dict[str, Any], side: str) -> list[dict[str, Any]]:
     """What the user may examine: every named witness, then the opposing party."""
-    out = [{"id": w["id"], "name": w["name"], "gender": w["gender"], "relation": w["relation"],
+    out = [{"id": w["id"], "name": w["name"], "gender": w["gender"], "relation": w["relation"], "for": w["for"],
             "mine": w["for"] == side, "kind": "examination" if w["for"] == side else "cross-examination"}
            for w in h["witnesses"]]
     p = h["parties"][other(side)]
     out.append({"id": PARTY_WITNESS, "name": p["name"], "gender": p["gender"], "relation": f"{p['label'].lower()}, the opposing party",
-                "mine": False, "kind": "cross-examination"})
+                "for": other(side), "mine": False, "kind": "cross-examination"})
     return out
 
 

@@ -13,6 +13,8 @@ import { LANGUAGE_LABEL, SPEAKER_LABEL, clock, isUrdu } from "./meta";
 import { playLine } from "./voiceplayer";
 import { hasVoiceFor, onVoicesChanged, speak, stopSpeaking, useSpeechRecognition, voiceSupport } from "./speech";
 import CourtroomScene from "./courtroom/CourtroomScene";
+import CaseBrief from "./CaseBrief";
+import StageBar from "./StageBar";
 import { seatForPersona } from "./courtroom/seats";
 import { isOrder, playGavel } from "./courtroom/gavel";
 import "./urdu.css";
@@ -74,6 +76,7 @@ export default function SessionPage() {
   const [secondsLeft, setSecondsLeft] = useState(null);
   const [tick, setTick] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [begun, setBegun] = useState(false);                    // hearings: the case brief has been read, the court sits
   const [, setVoicesVersion] = useState(0);
   const endedRef = useRef(false);
   const openingSpoken = useRef(false);
@@ -94,6 +97,7 @@ export default function SessionPage() {
   const language = session?.language || "en";
   const hotseat = Boolean(session?.hotseat);
   const speaker = session?.scenario.ai_speaker;
+  const hearingInfo = session?.hearing || null;
 
   // Browsers fill their voice list late; re-render when it changes.
   useEffect(() => onVoicesChanged(() => setVoicesVersion((v) => v + 1)), []);
@@ -170,9 +174,15 @@ export default function SessionPage() {
         .filter((t) => t?.text)
         .map((t) => {
           const persona = t.persona || speaker;
-          return { seat: seatForPersona(persona), label: SPEAKER_LABEL[persona], text: t.text, voice: persona,
-            gender: genderFor(persona, session?.scenario.ai_gender),
-            gavel: persona === "judge" && isOrder(t.text) };
+          const inHearing = Boolean(session?.hearing);
+          return {
+            seat: seatForPersona(persona),
+            label: (inHearing && t.name) || SPEAKER_LABEL[persona],
+            text: t.text,
+            voice: persona === "party" ? "opposing_party" : persona,
+            gender: t.gender || genderFor(persona, session?.scenario.ai_gender),
+            gavel: (persona === "judge" && isOrder(t.text)) || (inHearing && persona === "reader" && t.idx === 0),
+          };
         }),
     [speaker, session]
   );
@@ -248,6 +258,26 @@ export default function SessionPage() {
     },
   });
 
+  const advance = useMutation({
+    mutationFn: ({ stage: to, witnessId }) => simulatorApi.advance(id, to, witnessId),
+    onMutate: () => {
+      setProblem(null);
+      queueToken.current += 1;
+      clearTimeout(stageTimer.current);
+      stopSpeaking();
+      setSpeaking(false);
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(key, (old) =>
+        old ? { ...old, turns: [...old.turns, ...data.turns], hearing: { ...old.hearing, stage: data.stage, witness_id: data.witness_id } } : old);
+      announce(linesFor(data.turns));
+    },
+    onError: (e) => {
+      const err = apiError(e, "The hearing could not move on.");
+      setProblem({ message: err.status === 0 ? "The server could not be reached." : err.message, hint: err.hint });
+    },
+  });
+
   const setLang = useMutation({
     mutationFn: (value) => simulatorApi.setLanguage(id, value),
     onSuccess: (data) => {
@@ -258,7 +288,7 @@ export default function SessionPage() {
     onError: (e) => toast.error(apiError(e, "Could not change the language.").message),
   });
 
-  const waiting = turn.isPending || hint.isPending;
+  const waiting = turn.isPending || hint.isPending || advance.isPending;
   const timeUp = secondsLeft === 0;
   const finished = session?.status !== "active";
 
@@ -324,7 +354,11 @@ export default function SessionPage() {
 
   // The court opens: the reader calls the court to order (one tap of the gavel), then the opening line.
   useEffect(() => {
-    if (session && !openingSpoken.current && session.turns.length === 1) {
+    if (session?.hearing && session.user_turns > 0 && !begun) setBegun(true);   // resumed: skip the brief
+    if (session?.hearing && begun && !openingSpoken.current && session.user_turns === 0) {
+      openingSpoken.current = true;                       // the opening is scripted: the reader, the opposing counsel, the judge
+      announce(linesFor(session.turns));
+    } else if (session && !session.hearing && !openingSpoken.current && session.turns.length === 1) {
       openingSpoken.current = true;
       const chambers = session.scenario.mode === "client_interview";
       announce([
@@ -334,7 +368,7 @@ export default function SessionPage() {
         ...linesFor(session.turns),
       ]);
     }
-  }, [session, announce, linesFor, language]);
+  }, [session, announce, linesFor, language, begun]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -400,8 +434,10 @@ export default function SessionPage() {
   const urduVoiceMissing = urdu && support.synthesis && voiceOn && !hasVoiceFor("ur");
   const labelOf = (t) => {
     if (t.speaker === "user") return hotseat && t.participant ? `Lawyer ${t.participant.toUpperCase()}` : "You";
-    return SPEAKER_LABEL[t.persona || speaker];
+    return (hearingInfo && t.name) || SPEAKER_LABEL[t.persona || speaker];
   };
+  const boxWitness = hearingInfo?.stage === "witnesses" ? hearingInfo.cast.witnesses.find((w) => w.id === hearingInfo.witness_id) : null;
+  const aiName = hearingInfo ? (boxWitness?.name || hearingInfo.cast.judge.name) : SPEAKER_LABEL[hotseat ? "judge" : speaker];
   const exhibits = exhibitsOf(sc.case_file);
   const elapsed = Math.max(0, Math.floor((Date.now() - new Date(session.started_at).getTime()) / 1000));
   const clockInfo = session.time_limit_seconds != null
@@ -411,13 +447,30 @@ export default function SessionPage() {
   const shownStage = listening
     ? { seat: userSeat(listening), label: userLabel(listening), text: speechOf[listening].interim || "Listening…" }
     : stage;
-  const thinkingSeat = turn.isPending ? seatForPersona(hotseat ? "judge" : speaker) : null;
-  const canObject = sc.mode === "oral_argument";
+  const thinkingSeat = hearingInfo
+    ? (turn.isPending ? (boxWitness ? "witness" : "judge") : advance.isPending ? "judge" : null)
+    : turn.isPending ? seatForPersona(hotseat ? "judge" : speaker) : null;
+  const canObject = (sc.mode === "oral_argument" || sc.mode === "hearing") && hearingInfo?.stage !== "order";
+  const orderGiven = hearingInfo?.stage === "order";
   const idleText = sc.mode === "client_interview" ? "Interview in chambers. Ask your first question."
     : hotseat ? "Both counsel are before the court. Lawyer A or Lawyer B may speak." : "The court is in session.";
   const panels = hotseat
     ? session.participants.map((p) => ({ who: p.id, title: p.label, sub: p.role }))
     : [{ who: "a", title: "Your answer", sub: "" }];
+
+  if (hearingInfo && !begun && userTurns === 0 && !finished) {
+    return (
+      <AppShell title="Prepare for hearing">
+        <CaseBrief
+          session={session}
+          language={language}
+          onBegin={() => setBegun(true)}
+          onLanguage={(l) => l !== language && setLang.mutate(l)}
+          pending={setLang.isPending}
+        />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell bare>
@@ -478,6 +531,7 @@ export default function SessionPage() {
             scenario={sc}
             hotseat={hotseat}
             participants={session.participants}
+            hearing={hearingInfo}
             stage={shownStage}
             thinkingSeat={thinkingSeat}
             gavelKey={gavelKey}
@@ -486,6 +540,17 @@ export default function SessionPage() {
             onFullscreen={toggleFullscreen}
             idleText={idleText}
           />
+
+          {hearingInfo && (
+            <StageBar
+              hearing={hearingInfo}
+              pending={advance.isPending}
+              disabled={waiting || finished || timeUp}
+              onAdvance={(to, witnessId) => advance.mutate({ stage: to, witnessId })}
+              onEnd={endSession}
+              ending={end.isPending}
+            />
+          )}
 
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
             {/* -------------------------------------------------------- transcript and controls */}
@@ -502,7 +567,7 @@ export default function SessionPage() {
                 {waiting && (
                   <p className="flex items-center gap-2 ds-meta" role="status">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    {hint.isPending ? "The coach is thinking…" : `${SPEAKER_LABEL[hotseat ? "judge" : speaker]} is thinking…`}
+                    {hint.isPending ? "The coach is thinking…" : `${aiName} is thinking…`}
                   </p>
                 )}
               </div>
@@ -561,10 +626,10 @@ export default function SessionPage() {
                     heard={heard[p.who]}
                     onDraft={(v) => setDrafts((d) => ({ ...d, [p.who]: v }))}
                     boxRef={(el) => { boxRefs.current[p.who] = el; }}
-                    busy={waiting || finished || timeUp}
+                    busy={waiting || finished || timeUp || orderGiven}
                     sending={turn.isPending}
                     speaking={speaking}
-                    aiName={SPEAKER_LABEL[hotseat ? "judge" : speaker]}
+                    aiName={aiName}
                     canObject={canObject}
                     onBegin={() => beginTalk(p.who)}
                     onEnd={() => endTalk(p.who)}

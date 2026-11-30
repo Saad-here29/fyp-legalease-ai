@@ -75,6 +75,9 @@ class CannedAI:
         asked = sum(1 for h in history if h["role"] == "user") - 1        # which answer of the user this is, from 0
         if system.startswith("You are a patient coach"):
             return "Ask one short question about the first thing she said."
+        if "Announce the court's order" in system:
+            return ("JUDGE: Hamza shall remain with his mother for now. The father shall have contact every second "
+                    "weekend. Both parents shall keep to this until the next date.") if "Urdu script" not in system                 else "JUDGE: حمزہ فی الحال ماں کے پاس رہے گا۔ والد ہر دوسرے ہفتے ملاقات کر سکیں گے۔"
         if "LAWYER A is" in system:
             return "Sustained. Counsel, please rephrase." if "objection" in last or "اعتراض" in last \
                 else HOTSEAT[self.n % len(HOTSEAT)]

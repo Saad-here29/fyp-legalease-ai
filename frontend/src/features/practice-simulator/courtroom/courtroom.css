@@ -76,7 +76,8 @@
   width: calc(var(--av) * 1.6);
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
-.court-seat.is-small { --av: calc(clamp(26px, 4.8cqw, 96px) * var(--court-k, 1)); }
+.court-seat.is-small { --av: calc(clamp(26px, 4.8cqw, 96px) * var(--court-k, 1)); width: calc(var(--av) * 2.3); }
+.court-seat.is-small .court-plate { overflow-wrap: normal; word-break: normal; hyphens: none; }
 .court-seat.is-judge { --av: calc(clamp(38px, 8cqw, 150px) * var(--court-k, 1)); }
 .court-seat.is-dim { opacity: 0.32; }
 .court-seat.is-empty .court-figure { opacity: 0.18; filter: grayscale(1); }

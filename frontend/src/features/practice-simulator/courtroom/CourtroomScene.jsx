@@ -85,11 +85,13 @@ function Subtitle({ stage, idleText }) {
 }
 
 export default function CourtroomScene({
-  scenario, hotseat, participants, stage, thinkingSeat, gavelKey, clock, fullscreen, onFullscreen, idleText, rootRef,
+  scenario, hotseat, participants, hearing, stage, thinkingSeat, gavelKey, clock, fullscreen, onFullscreen, idleText, rootRef,
 }) {
-  const seats = buildSeats(scenario, hotseat, participants);
+  const seats = buildSeats(scenario, hotseat, participants, hearing);
+  const cast = hearing?.cast;
   const female = scenario.ai_gender === "f";
-  const oppFemale = scenario.opposing_gender === "f";
+  const oppFemale = cast ? cast.opposing_counsel.gender === "f" : scenario.opposing_gender === "f";
+  const boxWitness = hearing?.stage === "witnesses" ? cast.witnesses.find((w) => w.id === hearing.witness_id) : null;
   const head = { clock, fullscreen, onFullscreen };
 
   if (scenario.mode === "client_interview") {
@@ -116,7 +118,7 @@ export default function CourtroomScene({
 
   return (
     <div ref={rootRef} className="court-scene" role="group" aria-label="The courtroom">
-      <Head label="Family court" {...head} />
+      <Head label={hearing ? `${hearing.court} · ${hearing.case_no}` : "Family court"} {...head} />
       <div className="court-grid">
         <div className="court-bench">
           <Seat id="judge" spec={seats.judge} stage={stage} thinkingSeat={thinkingSeat}>
@@ -133,13 +135,16 @@ export default function CourtroomScene({
             {(on) => <CounselAvatar speaking={on} side="ours" tone="a" label="Your counsel" />}
           </Seat>
           <Seat id="userClient" spec={seats.userClient} stage={stage} thinkingSeat={thinkingSeat}>
-            {(on) => <ClientAvatar speaking={on} tone="b" dupatta label="Your client" />}
+            {(on) => <ClientAvatar speaking={on} tone="b" dupatta={cast ? cast.my_client.gender === "f" : true} label="Your client" />}
           </Seat>
         </div>
 
         <div className="court-box" aria-label="Witness box">
           <Seat id="witness" spec={seats.witness} stage={stage} thinkingSeat={thinkingSeat}>
-            {(on) => <WitnessAvatar speaking={on} female={female && scenario.mode === "cross_examination"} tone="c" />}
+            {(on) => (
+              <WitnessAvatar speaking={on} tone="c"
+                female={cast ? boxWitness?.gender === "f" : female && scenario.mode === "cross_examination"} />
+            )}
           </Seat>
         </div>
 
@@ -148,7 +153,7 @@ export default function CourtroomScene({
             {(on) => <CounselAvatar speaking={on} side="theirs" tone="c" female={oppFemale} label="Opposing counsel" />}
           </Seat>
           <Seat id="opposingClient" spec={seats.opposingClient} stage={stage} thinkingSeat={thinkingSeat}>
-            {(on) => <ClientAvatar speaking={on} tone="a" dupatta={false} label="Other side's client" />}
+            {(on) => <ClientAvatar speaking={on} tone="a" dupatta={cast ? cast.opposing_party.gender === "f" : false} label="Opposing party" />}
           </Seat>
         </div>
       </div>

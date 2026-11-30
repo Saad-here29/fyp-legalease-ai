@@ -578,7 +578,8 @@ class SimulatorService:
         body = "Counsel's main submissions:\n" + ("\n".join(f"- {s}" for s in said) or "- (counsel made no submissions)")
         raw = self._ask([{"role": "user", "content": f"{body}\n\nAnnounce your order."}], system,
                         settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
-        order = cap_reply(raw, sess.language, "judge", max_sentences=3, max_words=80)
+        judge_parts = [body for who, body in split_turns(raw, "judge") if who == "judge"]   # the order is the judge's alone
+        order = cap_reply(" ".join(judge_parts), sess.language, "judge", max_sentences=3, max_words=80)
         if not order:
             raise SimulatorBusy(message="The order came back empty.", hint="Press the button again.")
         self._script(sess, [hearing.order_announcement(sess.language), {"persona": "judge", "text": order}], next_idx)

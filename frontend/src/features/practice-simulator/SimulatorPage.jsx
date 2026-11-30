@@ -6,6 +6,7 @@ import { AlertCircle, Clock, Loader2, Search, TriangleAlert, Users, Wifi } from 
 import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/store/authStore";
 import { ROLES, ROUTES } from "@/constants";
+import MyCases from "./MyCases";
 import { simulatorApi, apiError } from "./api";
 import { DIFFICULTY_LABEL, LANGUAGE_LABEL, SPEAKER_LABEL, TOPIC_LABEL } from "./meta";
 import "./urdu.css";
@@ -80,6 +81,14 @@ export default function SimulatorPage() {
         </span>
       </p>
 
+      <MyCases isLawyer={isLawyer} />
+
+      <details className="mt-10" data-testid="earlier-drills">
+        <summary className="ds-h3 cursor-pointer">Earlier drills and interviews</summary>
+        <p className="ds-meta mt-2 mb-4">
+          These are the first practice scenarios: single questioning drills and client interviews. They are not
+          full courtroom rehearsals and are not part of the demo path.
+        </p>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3 pb-5 border-b border-ds-rule">
         <FilterSelect label="Topic" value={topic} onChange={setTopic}
           options={(data?.topics || []).map((t) => [t.id, t.label])} all="All topics" />
@@ -202,6 +211,7 @@ export default function SimulatorPage() {
           </li>
         ))}
       </ul>
+      </details>
     </AppShell>
   );
 }

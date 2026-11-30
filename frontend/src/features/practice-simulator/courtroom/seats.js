@@ -5,9 +5,10 @@ const judgeName = (role) => /Judge\s+([^,]+)/.exec(role || "")?.[1]?.trim() || "
 const shortRole = (role) => (role || "").replace(/\s*\(.*?\)\s*/g, "").trim();
 
 // Which seats exist for this scenario, and what the name plates say.
-export function buildSeats(scenario, hotseat, participants) {
+export function buildSeats(scenario, hotseat, participants, hearingInfo) {
+  if (hearingInfo) return hearingSeats(hearingInfo);
   const mode = scenario.mode;
-  const hearing = mode === "oral_argument";
+  const isHearingMode = mode === "oral_argument";
   const interview = mode === "client_interview";
   const a = participants?.[0];
   const b = participants?.[1];
@@ -31,7 +32,7 @@ export function buildSeats(scenario, hotseat, participants) {
     },
     opposingClient: { plate: ["Client of B", ""], dim: false, small: true, show: hotseat },
     witness: {
-      plate: mode === "cross_examination" ? [aiName || "Witness", "Witness"] : ["Witness box", hearing ? "empty" : ""],
+      plate: mode === "cross_examination" ? [aiName || "Witness", "Witness"] : ["Witness box", isHearingMode ? "empty" : ""],
       dim: interview,
       empty: mode !== "cross_examination",
     },
@@ -40,4 +41,22 @@ export function buildSeats(scenario, hotseat, participants) {
 
 // The seat that answers for each kind of AI speaker.
 export const seatForPersona = (persona) =>
-  ({ judge: "judge", counsel: "opposing", witness: "witness", client: "userClient" })[persona] || "judge";
+  ({
+    judge: "judge", counsel: "opposing", witness: "witness", client: "userClient", reader: "reader", party: "opposingClient",
+  })[persona] || "judge";
+
+// A courtroom hearing: every seat has a real person (from the case's cast). The witness box is occupied
+// only while a witness is being examined.
+function hearingSeats(h) {
+  const c = h.cast;
+  const inBox = h.stage === "witnesses" ? c.witnesses.find((w) => w.id === h.witness_id) : null;
+  return {
+    judge: { plate: [c.judge.name, ""], dim: false, empty: false },
+    reader: { plate: ["Court reader", "scripted"], dim: false, empty: false },
+    userCounsel: { plate: ["You", "Counsel"], dim: false },
+    userClient: { plate: [c.my_client.name, "Your client"], dim: false, small: true },
+    opposing: { plate: [c.opposing_counsel.name, "Opposing counsel"], dim: false, empty: false },
+    opposingClient: { plate: [c.opposing_party.name, "Opposing party"], dim: false, small: true },
+    witness: { plate: inBox ? [inBox.name, inBox.relation] : ["Witness box", "empty"], dim: false, empty: !inBox },
+  };
+}

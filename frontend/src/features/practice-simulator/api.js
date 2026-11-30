@@ -9,6 +9,14 @@ export const simulatorApi = {
     client.get(ENDPOINTS.simulator.scenarios, { params }).then((r) => r.data),
   start: ({ scenarioId, language = "en", hotseat = false }) =>
     client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId, language, hotseat }).then((r) => r.data),
+  cases: () => client.get(ENDPOINTS.simulator.cases).then((r) => r.data),
+  startHearing: ({ hearingId, side, stage, witnessId, strictness, language }) =>
+    client
+      .post(ENDPOINTS.simulator.hearings, { hearing_id: hearingId, side, stage, witness_id: witnessId, strictness, language })
+      .then((r) => r.data),
+  // Move a hearing on: stage is "witnesses" (with witnessId), "final_arguments" or "order" (a model call).
+  advance: (id, stage, witnessId) =>
+    client.post(ENDPOINTS.simulator.stage(id), { stage, witness_id: witnessId }, MODEL_TIMEOUT).then((r) => r.data),
   setLanguage: (id, language) =>
     client.patch(ENDPOINTS.simulator.language(id), { language }).then((r) => r.data),
   session: (id) => client.get(ENDPOINTS.simulator.session(id)).then((r) => r.data),
