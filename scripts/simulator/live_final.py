@@ -185,7 +185,7 @@ def main() -> int:
             r = s.post(f"{a.api}/simulator/sessions/{sid}/turns", json={"text": line})
             usage = m.take(f"(c) Urdu turn {n}")
             if r.status_code != 200:
-                print(f"turn_cost {n} FAILED: {r.status_code} {r.text[:300]}")
+                print(f"TURN {n} FAILED: {r.status_code} {r.text[:300]}")
                 break
             done += 1
             print(f"\nUSER {n}: {line}\n   tokens {usage} = {sum(p + c for p, c in usage)}")
@@ -222,7 +222,7 @@ def main() -> int:
             r = s.post(f"{a.api}/simulator/sessions/{sid}/turns", json={"text": line})
             usage = m.take(f"(a) English turn {n}")
             if r.status_code != 200:
-                print(f"turn_cost {n} FAILED: {r.status_code} {r.text[:300]}")
+                print(f"TURN {n} FAILED: {r.status_code} {r.text[:300]}")
                 break
             print(f"\nUSER {n}: {line}\n   tokens {usage} = {sum(p + c for p, c in usage)}")
             for t in r.json()["ai_turns"]:
