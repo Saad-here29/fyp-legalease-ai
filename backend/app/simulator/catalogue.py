@@ -54,7 +54,7 @@ LANGUAGES = ("en", "ur")
 
 REQUIRED = (
     "id", "title", "topic", "mode", "difficulty", "summary", "user_role", "ai_role", "ai_speaker",
-    "opening_line", "opening_line_ur", "time_limit_minutes", "user_sees", "case_file", "fact_sheet",
+    "opening_line", "opening_line_ur", "time_limit_minutes", "user_sees", "case_file", "fact_sheet", "ai_gender",
     "opposing_theory", "expected_points", "learning_goals", "retrieval_hints",
 )
 NESTED = {
@@ -64,7 +64,7 @@ NESTED = {
     "expected_points": ("issues_to_raise", "questions_to_ask", "laws_to_cite"),
 }
 PUBLIC = (
-    "id", "title", "topic", "mode", "difficulty", "summary", "user_role", "ai_role", "ai_speaker",
+    "id", "title", "topic", "mode", "difficulty", "summary", "user_role", "ai_role", "ai_speaker", "ai_gender",
     "opening_line", "learning_goals", "time_limit_minutes",
 )
 
@@ -142,6 +142,7 @@ def public(s: dict[str, Any]) -> dict[str, Any]:
     out["hotseat_available"] = s["mode"] == "oral_argument"          # two lawyers at one laptop
     if out["hotseat_available"]:
         out["opposing_role"] = s["opposing_role"]
+        out["opposing_gender"] = s.get("opposing_gender", "m")
     out["mode_label"] = MODE_LABELS[s["mode"]]
     out["case_file"] = {k: s["case_file"][k] for k in s["user_sees"]}
     out["review_status"] = notice()
