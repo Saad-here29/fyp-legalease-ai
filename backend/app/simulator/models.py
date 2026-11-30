@@ -1,0 +1,49 @@
+"""Simulator tables. Users are referenced by id (a string), not by foreign
+key, because the users table lives in the main database."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.simulator.db import SimBase
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class SimSession(SimBase):
+    __tablename__ = "sim_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    user_role: Mapped[str] = mapped_column(String(20), nullable=False)       # lawyer | student
+    flavour: Mapped[str] = mapped_column(String(20), nullable=False)         # lawyer | student
+    scenario_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    scenario_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    area: Mapped[str] = mapped_column(String(30), nullable=False)
+    mode: Mapped[str] = mapped_column(String(30), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(10), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), default="active", nullable=False)   # active | ended
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    time_limit_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_turns: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    hints_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    overall_score: Mapped[float | None] = mapped_column(Float, nullable=True)           # 0-100
+    scores: Mapped[dict | None] = mapped_column(JSON, nullable=True)                    # {criterion: 0-10}
+    feedback: Mapped[dict | None] = mapped_column(JSON, nullable=True)                  # the report
+
+
+class SimTurn(SimBase):
+    __tablename__ = "sim_turns"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    idx: Mapped[int] = mapped_column(Integer, nullable=False)
+    speaker: Mapped[str] = mapped_column(String(10), nullable=False)        # user | ai | coach
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
