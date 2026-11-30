@@ -32,7 +32,7 @@ from app.core.exceptions import AIServiceUnavailable, NotAuthorized, NotFound, V
 from app.core.logging import logger
 from app.models.enums import UserRole
 from app.models.user import User
-from app.simulator import catalogue, grounding, hearing, prompts, scoring
+from app.simulator import catalogue, glossary_ur, grounding, hearing, prompts, scoring
 from app.simulator.errors import (
     FeedbackInvalid,
     SessionActive,
@@ -279,6 +279,11 @@ class SimulatorService:
             raise SimulatorBusy() from e
 
     @staticmethod
+    def _glossary(language: str, text: str = "") -> str:
+        """The legal-term line for the judge's and counsel's prompts (Urdu sessions only)."""
+        return glossary_ur.prompt_terms(text) if language == "ur" else ""
+
+    @staticmethod
     def _check_language(language: str) -> str:
         if language not in catalogue.LANGUAGES:
             raise ValidationFailed(message="Language must be 'en' or 'ur'.", hint="Choose English or Urdu.")
@@ -402,6 +407,7 @@ class SimulatorService:
             self._older_ai_statements(messages, window),
             grounding.authorities_for(scenario, answer),          # the knowledge-base hook: empty today
             hotseat=roles,
+            glossary=self._glossary(sess.language, answer),
         )
         raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
         speakers = (split_turns(raw, scenario["ai_speaker"])
@@ -510,7 +516,8 @@ class SimulatorService:
             messages = self._chat_messages(rest, answer)
             system = hearing.build_judge_system(
                 h, sess.side, sess.stage, sess.strictness or "standard", language, sess.user_turns + 1, answer,
-                self._older_ai_statements(messages, window), turns, grounding.authorities_for(self._scenario(sess), answer))
+                self._older_ai_statements(messages, window), turns, grounding.authorities_for(self._scenario(sess), answer),
+                glossary=self._glossary(language, answer))
             raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
             replies = [(who, cap_reply(body, language, who)) for who, body in split_turns(raw, "judge")]
             character = None
@@ -572,7 +579,7 @@ class SimulatorService:
         """The judge's order: one model call from the case and what was said. Nothing is saved if it fails."""
         said = [t.text[:200] for t in turns if t.speaker == "user" and t.character is None][-4:]
         evidence = hearing.evidence_heard(h, turns)
-        system = hearing.build_order_system(h, sess.side, sess.language)
+        system = hearing.build_order_system(h, sess.side, sess.language, self._glossary(sess.language, " ".join(said)))
         if evidence:
             system += "\n\n" + evidence
         body = "Counsel's main submissions:\n" + ("\n".join(f"- {s}" for s in said) or "- (counsel made no submissions)")

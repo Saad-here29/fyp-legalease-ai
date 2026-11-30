@@ -11,7 +11,9 @@ import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
 import { LANGUAGE_LABEL, SPEAKER_LABEL, clock, isUrdu } from "./meta";
 import { playLine } from "./voiceplayer";
-import { hasVoiceFor, onVoicesChanged, speak, stopSpeaking, useSpeechRecognition, voiceSupport } from "./speech";
+import {
+  hasVoiceFor, onVoicesChanged, readSpeechPath, speak, stopSpeaking, useSpeechInput, voiceSupport, writeSpeechPath,
+} from "./speech";
 import CourtroomScene from "./courtroom/CourtroomScene";
 import CaseBrief from "./CaseBrief";
 import StageBar from "./StageBar";
@@ -76,6 +78,8 @@ export default function SessionPage() {
   const [secondsLeft, setSecondsLeft] = useState(null);
   const [tick, setTick] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [speechPath, setSpeechPath] = useState(readSpeechPath);   // "chrome" or "whisper"
+  const [corrections, setCorrections] = useState([]);           // what the glossary fixed in the last transcript
   const [begun, setBegun] = useState(false);                    // hearings: the case brief has been read, the court sits
   const [, setVoicesVersion] = useState(0);
   const endedRef = useRef(false);
@@ -306,13 +310,21 @@ export default function SessionPage() {
   );
 
   // ---- voice input: hold to talk, let go, then check the words and press Send
-  const dictated = (who) => (text) => {
+  const dictated = (who) => (text, info) => {
+    setCorrections(info?.changes || []);
     setDrafts((d) => ({ ...d, [who]: d[who].trim() ? `${d[who].trim()} ${text}` : text }));
     setHeard((h) => ({ ...h, [who]: true }));
     boxRefs.current[who]?.focus();
   };
-  const speechA = useSpeechRecognition({ language, onResult: dictated("a") });
-  const speechB = useSpeechRecognition({ language, onResult: dictated("b") });
+  const speechA = useSpeechInput({ path: speechPath, language, onResult: dictated("a") });
+  const speechB = useSpeechInput({ path: speechPath, language, onResult: dictated("b") });
+  const choosePath = (value) => {
+    speechA.stop();
+    speechB.stop();
+    setSpeechPath(value);
+    writeSpeechPath(value);
+    setCorrections([]);
+  };
   const speechOf = { a: speechA, b: speechB };
   const beginTalk = (who) => {
     stopSpeaking();
@@ -505,6 +517,15 @@ export default function SessionPage() {
                   </button>
                 ))}
               </div>
+              <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden" role="group" aria-label="Speech input" data-testid="speech-path">
+                {[["chrome", "Browser mic"], ["whisper", "Server (Whisper)"]].map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => choosePath(v)} aria-pressed={speechPath === v}
+                    title={v === "chrome" ? "Chrome's own recognition (ur-PK / en-US)" : "Record, then Whisper large-v3 on the server"}
+                    className={`min-h-[40px] px-3 font-semibold ${speechPath === v ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
               {support.synthesis && (
                 <button onClick={toggleVoice} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={voiceOn}>
                   {voiceOn ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
@@ -578,10 +599,20 @@ export default function SessionPage() {
                   {problem.hint && <p>{problem.hint}</p>}
                 </div>
               )}
-              {!support.recognition && (
+              {corrections.length > 0 && (
+                <p className="mt-4 p-4 rounded-ds bg-ds-sheet ds-body" role="status" data-testid="corrections">
+                  <strong>Legal glossary corrected:</strong>{" "}
+                  {corrections.map((c) => `${c.from} → ${c.to}`).join("، ")}. Check the words in the box before sending.
+                </p>
+              )}
+              {!speechA.supported && (
                 <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
                   <MicOff className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
-                  <span>Voice input is not available in this browser. Use Chrome or Edge for the microphone. You can type your answers below.</span>
+                  <span>
+                    {speechPath === "whisper"
+                      ? "Recording is not available in this browser or the microphone is blocked. Switch to Browser mic, or type your answers below."
+                      : "Voice input is not available in this browser. Use Chrome or Edge, or switch to Server (Whisper). You can type your answers below."}
+                  </span>
                 </p>
               )}
               {(speechA.error || speechB.error) && (
@@ -718,7 +749,7 @@ function LawyerPanel({
   panel, hotseat, urdu, support, speech, otherListening, draft, heard, onDraft, boxRef, busy, sending, speaking, aiName,
   canObject, onBegin, onEnd, onSend, onObjection,
 }) {
-  const micOff = !support.recognition || busy || otherListening;
+  const micOff = !speech.supported || busy || otherListening || speech.busy;
   return (
     <div className={hotseat ? "rounded-ds border border-ds-rule p-4 bg-ds-sheet/60" : ""} data-panel={panel.who}>
       {hotseat && (
@@ -758,12 +789,14 @@ function LawyerPanel({
           }`}
         >
           {speech.listening && <span className="absolute inset-0 rounded-full border-4 border-ds-seal/40 animate-ping" aria-hidden="true" />}
-          {support.recognition ? <Mic className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" /> : <MicOff className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" />}
+          {speech.busy ? <Loader2 className="h-10 w-10 animate-spin" aria-hidden="true" /> : speech.supported ? <Mic className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" /> : <MicOff className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" />}
         </button>
         <p className="ds-meta text-center" role="status">
-          {!support.recognition
+          {!speech.supported
             ? "Microphone not available"
-            : speech.listening
+            : speech.busy
+              ? "Transcribing on the server…"
+              : speech.listening
               ? "Listening… let go when you finish"
               : speaking
                 ? `${aiName} is speaking. Hold to talk and interrupt.`

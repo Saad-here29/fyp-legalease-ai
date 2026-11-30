@@ -95,6 +95,11 @@ class CannedAI:
 
 service.get_ai_client = lambda: CannedAI()
 
+import app.simulator.stt as stt  # noqa: E402
+
+# Whisper is canned too here: a fixed Urdu line with one misspelt legal term, to test the screen's flow.
+stt._call = lambda audio, filename, language, prompt: ("میری موکلہ خولہ چاہتی ہے" if language == "ur" else "my client wants to talk")
+
 if __name__ == "__main__":
     print(f"Canned-AI simulator backend on http://127.0.0.1:{PORT} (no model is called)")
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")

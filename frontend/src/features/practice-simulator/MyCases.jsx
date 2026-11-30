@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertCircle, CalendarClock, Gavel, Loader2, PlugZap, TriangleAlert } from "lucide-react";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
+import { readSpeechPath, writeSpeechPath } from "./speech";
 import { DIFFICULTY_LABEL, LANGUAGE_LABEL } from "./meta";
 import "./urdu.css";
 
@@ -156,6 +157,7 @@ export default function MyCases({ isLawyer }) {
 
 function SetupDialog({ setup, setSetup, data, pending, onCancel, onStart, isLawyer }) {
   const [language, setLanguage] = useState(readLanguage);
+  const [path, setPath] = useState(readSpeechPath);
   const c = setup.hearing;
   const strictness = setup.strictness || data.default_strictness;
   const set = (patch) => setSetup((s) => ({ ...s, ...patch }));
@@ -224,6 +226,16 @@ function SetupDialog({ setup, setSetup, data, pending, onCancel, onStart, isLawy
                 {LANGUAGE_LABEL[l]}
               </button>
             ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-5">
+          <legend className="ds-label">Voice input</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Choice checked={path === "chrome"} onChange={() => { setPath("chrome"); writeSpeechPath("chrome"); }} name="path" testid="path-chrome"
+              title="Browser microphone" sub="Chrome's own recognition (ur-PK / en-US). The fallback." />
+            <Choice checked={path === "whisper"} onChange={() => { setPath("whisper"); writeSpeechPath("whisper"); }} name="path" testid="path-whisper"
+              title="Server (Whisper)" sub="Records while you hold, then Whisper large-v3 transcribes; Urdu legal terms are checked." />
           </div>
         </fieldset>
 

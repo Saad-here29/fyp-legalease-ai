@@ -8,7 +8,7 @@ SQLite database (app/simulator/db.py)."""
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,7 @@ from app.core.exceptions import ValidationFailed
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.models.user import User
-from app.simulator import tts
+from app.simulator import stt, tts
 from app.simulator.db import get_sim_db
 from app.simulator.service import SimulatorService
 
@@ -151,6 +151,14 @@ async def speak(payload: TTSRequest, user: SimUser):
         raise ValidationFailed(message="There is nothing to say.", hint=str(e)) from e
     return Response(content=audio, media_type="audio/mpeg", headers={
         "X-TTS-Voice": voice.name, "X-TTS-Cache": "hit" if hit else "miss", "Cache-Control": "private, max-age=3600"})
+
+
+@router.post("/transcribe", summary="Speech to text: Whisper large-v3 on Groq, Urdu with the legal glossary (second speech path)")
+def transcribe(user: SimUser, file: UploadFile = File(...), language: Literal["en", "ur"] = Form("ur"),
+               correct: bool = Form(True)):
+    SimulatorService.require_participant(user)
+    audio = file.file.read(stt.MAX_BYTES + 1)
+    return stt.transcribe(audio, file.filename or "speech.webm", language, correct)
 
 
 @router.get("/progress", summary="My progress across sessions (FR-PS-04)")

@@ -59,6 +59,7 @@ export const ENDPOINTS = {
     scenarios: "/simulator/scenarios",
     tts: "/simulator/tts",
     cases: "/simulator/cases",
+    transcribe: "/simulator/transcribe",
     hearings: "/simulator/hearings/sessions",
     stage: (id) => `/simulator/sessions/${id}/stage`,
     sessions: "/simulator/sessions",

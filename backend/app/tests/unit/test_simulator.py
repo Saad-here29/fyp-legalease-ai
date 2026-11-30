@@ -1388,3 +1388,123 @@ def test_hidden_facts_belong_only_to_the_opposing_party_and_witnesses_in_what_th
         for side in hearing.SIDES:
             shown = str(hearing.brief(h, side)) + str(hearing.public_scenario(h, side)) + str(hearing.cast(h, side))
             assert not any(t in shown for t in _all_hidden_of_the_other_side(h, side)), (h["id"], side)
+
+
+# ------------------------------------------------------------------ Urdu quality: glossary, Whisper path, Roman Urdu
+
+from app.simulator import glossary_ur, stt  # noqa: E402
+
+
+def test_the_glossary_has_about_150_terms_each_with_urdu_roman_and_english():
+    assert 140 <= len(glossary_ur.TERMS) <= 200
+    assert all(t.urdu and t.roman and t.english for t in glossary_ur.TERMS)
+    urdu = {t.urdu for t in glossary_ur.TERMS}
+    assert {"خلع", "نفقہ", "حق مہر", "حضانت", "طلاق", "عدت", "ولی", "نکاح نامہ"} <= urdu
+    roman = {r for t in glossary_ur.TERMS for r in t.roman}
+    assert {"khula", "nafaqa", "haq mehr", "hizanat", "talaq", "iddat", "wali", "nikahnama"} <= roman
+
+
+def test_correction_fixes_near_misses_reports_them_and_leaves_good_text_alone():
+    fixed, changes = glossary_ur.correct("میری موکلہ خولہ چاہتی ہے اور نفکہ نہیں ملا")
+    assert "خلع" in fixed and "نفقہ" in fixed and {c["to"] for c in changes} == {"خلع", "نفقہ"}
+    assert all({"from", "to", "score"} <= set(c) for c in changes)
+    fixed, changes = glossary_ur.correct("بچے کی بھتری کے لیے حظانت ضروری ہے")
+    assert "بچے کی بہتری" in fixed and "حضانت" in fixed
+    good = "اس کا شوہر کام کرتا ہے اور بچہ گھر پر ہے"
+    assert glossary_ur.correct(good) == (good, [])                         # nothing to fix: nothing changed
+    assert glossary_ur.correct("hello world") == ("hello world", [])
+    assert glossary_ur.correct("خلع", threshold=100) == ("خلع", [])
+
+
+def test_the_threshold_decides_how_much_is_changed():
+    text = "میری موکلہ خولہ چاہتی ہے"
+    loose = glossary_ur.correct("عدالتی", threshold=50)[1]
+    strict = glossary_ur.correct("عدالتی", threshold=95)[1]
+    assert len(loose) >= len(strict) == 0
+    assert glossary_ur.correct(text)[1]                                      # a known misspelling is fixed at the default
+
+
+def test_the_whisper_prompt_is_short_and_made_of_glossary_terms():
+    p = glossary_ur.whisper_prompt()
+    assert len(p) < 120 and "خلع" in p and "نفقہ" in p
+    assert all(t in {x.urdu for x in glossary_ur.TERMS} for t in glossary_ur.WHISPER_TERMS)
+
+
+def test_roman_urdu_is_recognised_and_the_prompt_terms_lead_with_what_was_said():
+    assert glossary_ur.is_roman_urdu("mehr aur nafaqa nahi diya") and not glossary_ur.is_roman_urdu("my client wants custody")
+    line = glossary_ur.prompt_terms("haq mehr aur nafaqa ka masla hai")
+    assert line.startswith("LEGAL TERMS") and "حق مہر" in line and "نفقہ" in line and "Roman letters" in line
+
+
+def test_urdu_judge_prompts_carry_the_glossary_and_the_roman_urdu_rule_but_english_ones_do_not(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["student"], language="ur")
+    _say(client, u["student"], s["id"], "mehr aur nafaqa ka masla hai, madam")
+    system = fake_ai.chat_calls[0]["system"]
+    assert "LEGAL TERMS" in system and "حق مہر" in system and "Roman letters" in system and "Urdu script" in system
+    e = _start_hearing(client, u["student"], language="en")
+    _say(client, u["student"], e["id"], "The mother wants custody.")
+    assert "LEGAL TERMS" not in fake_ai.chat_calls[1]["system"]
+    s2 = _start(client, u["student"], JUDGE_SCENARIO)                      # an older oral-argument judge, in Urdu
+    client.patch(f"/api/v1/simulator/sessions/{s2['id']}/language", json={"language": "ur"}, headers=_hdr(u["student"]))
+    _say(client, u["student"], s2["id"], "nafaqa nahi mila")
+    assert "LEGAL TERMS" in fake_ai.chat_calls[2]["system"]
+
+
+@pytest.fixture
+def fake_whisper(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key-not-real")
+    calls = []
+
+    def call(audio, filename, language, prompt):
+        calls.append({"bytes": len(audio), "filename": filename, "language": language, "prompt": prompt})
+        return "میری موکلہ خولہ چاہتی ہے"
+    monkeypatch.setattr(stt, "_call", call)
+    return calls
+
+
+def test_transcribe_route_sends_urdu_with_the_glossary_prompt_and_reports_what_it_fixed(api, fake_whisper):
+    client, u = api
+    url = "/api/v1/simulator/transcribe"
+    files = {"file": ("speech.webm", b"\x1aE\xdf\xa3fake-audio", "audio/webm")}
+    assert client.post(url, files=files, data={"language": "ur"}).status_code == 401
+    assert client.post(url, files=files, data={"language": "ur"}, headers=_hdr(u["client"])).status_code == 403
+    r = client.post(url, files=files, data={"language": "ur"}, headers=_hdr(u["student"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["raw"] == "میری موکلہ خولہ چاہتی ہے" and "خلع" in body["text"] and body["changes"][0]["to"] == "خلع"
+    assert body["model"] == "whisper-large-v3"
+    assert fake_whisper[0]["language"] == "ur" and fake_whisper[0]["prompt"] == glossary_ur.whisper_prompt()
+    again = client.post(url, files=files, data={"language": "ur", "correct": "false"}, headers=_hdr(u["student"]))
+    assert again.json()["text"] == again.json()["raw"] and again.json()["changes"] == []
+    en = client.post(url, files=files, data={"language": "en"}, headers=_hdr(u["student"]))
+    assert fake_whisper[-1]["language"] == "en" and fake_whisper[-1]["prompt"] is None and en.json()["changes"] == []
+
+
+def test_transcribe_refuses_bad_audio_without_calling_whisper(api, fake_whisper):
+    client, u = api
+    url, h = "/api/v1/simulator/transcribe", _hdr(u["student"])
+    assert client.post(url, files={"file": ("a.txt", b"x", "text/plain")}, data={"language": "ur"}, headers=h).status_code == 422
+    assert client.post(url, files={"file": ("a.webm", b"", "audio/webm")}, data={"language": "ur"}, headers=h).status_code == 422
+    big = b"0" * (stt.MAX_BYTES + 10)
+    assert client.post(url, files={"file": ("a.webm", big, "audio/webm")}, data={"language": "ur"}, headers=h).status_code == 422
+    assert client.post(url, files={"file": ("a.webm", b"x", "audio/webm")}, data={"language": "fr"}, headers=h).status_code == 422
+    assert fake_whisper == []
+
+
+def test_transcribe_says_plainly_when_whisper_fails_or_is_not_set_up(api, monkeypatch):
+    from app.core.config import settings
+    client, u = api
+    url, h = "/api/v1/simulator/transcribe", _hdr(u["student"])
+    files = {"file": ("a.webm", b"audio", "audio/webm")}
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    r = client.post(url, files=files, data={"language": "ur"}, headers=h)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "stt_unavailable" and "GROQ_API_KEY" in r.json()["error"]["hint"]
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key-not-real")
+
+    def boom(*a, **k):
+        raise RuntimeError("Error code: 429 rate limit")
+    monkeypatch.setattr(stt, "_call", boom)
+    r = client.post(url, files=files, data={"language": "ur"}, headers=h)
+    assert r.status_code == 503 and "busy" in r.json()["error"]["message"] and "browser" in r.json()["error"]["hint"]

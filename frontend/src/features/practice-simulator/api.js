@@ -9,6 +9,15 @@ export const simulatorApi = {
     client.get(ENDPOINTS.simulator.scenarios, { params }).then((r) => r.data),
   start: ({ scenarioId, language = "en", hotseat = false }) =>
     client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId, language, hotseat }).then((r) => r.data),
+  // Whisper path: the recorded audio goes to the server; the words (and what the glossary fixed) come back.
+  transcribe: (blob, language, filename = "speech.webm") => {
+    const form = new FormData();
+    form.append("file", blob, filename);
+    form.append("language", language);
+    return client
+      .post(ENDPOINTS.simulator.transcribe, form, { timeout: 60_000, headers: { "Content-Type": "multipart/form-data" } })
+      .then((r) => r.data);
+  },
   cases: () => client.get(ENDPOINTS.simulator.cases).then((r) => r.data),
   startHearing: ({ hearingId, side, stage, witnessId, strictness, language }) =>
     client

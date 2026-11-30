@@ -51,6 +51,7 @@ PyMuPDF>=1.24.10
 
 # ===== Practice Simulator: server voices (Microsoft's online read-aloud service) =====
 edge-tts==7.4.2
+rapidfuzz==3.14.3          # glossary-based correction of Urdu transcripts
 
 # ===== Logging =====
 loguru==0.7.2

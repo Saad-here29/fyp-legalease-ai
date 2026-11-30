@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stopAudio } from "./voiceplayer";
+import { simulatorApi } from "./api";
 
 // Voice for the Practice Simulator, using the browser's Web Speech API only:
 // SpeechRecognition for the microphone and speechSynthesis for the AI's voice.
@@ -266,4 +267,131 @@ export function onVoicesChanged(callback) {
   const synth = window.speechSynthesis;
   synth.addEventListener?.("voiceschanged", callback);
   return () => synth.removeEventListener?.("voiceschanged", callback);
+}
+
+// ----------------------------------------------------- the second speech path: record, then Whisper on the server
+
+export const SPEECH_PATH_KEY = "legalease.sim.speechPath";
+export const readSpeechPath = () => {
+  try {
+    return localStorage.getItem(SPEECH_PATH_KEY) === "whisper" ? "whisper" : "chrome";
+  } catch {
+    return "chrome";
+  }
+};
+export const writeSpeechPath = (value) => {
+  try {
+    localStorage.setItem(SPEECH_PATH_KEY, value);
+  } catch {
+    /* not remembered */
+  }
+};
+
+export const recordingSupported = () =>
+  typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof window.MediaRecorder !== "undefined";
+
+/**
+ * Hold-to-talk by recording: start() on press, stop() on release or "Done speaking". The audio is sent to the
+ * server (POST /simulator/transcribe: Whisper large-v3 on Groq, with the Urdu legal glossary) and the words go
+ * to the editable box. Never records for more than 30 s. Same shape as useSpeechRecognition, plus `busy`.
+ */
+export function useWhisperRecognition({ onResult, language = "en" }) {
+  const [supported] = useState(recordingSupported);
+  const [listening, setListening] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const recRef = useRef(null);
+  const streamRef = useRef(null);
+  const chunksRef = useRef([]);
+  const maxTimer = useRef(null);
+  const startingRef = useRef(false);
+  const stopAskedRef = useRef(false);
+  const onResultRef = useRef(onResult);
+  const langRef = useRef(language);
+
+  useEffect(() => {
+    onResultRef.current = onResult;
+    langRef.current = language;
+  }, [onResult, language]);
+
+  const release = () => {
+    clearTimeout(maxTimer.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop());   // the microphone is released at once
+    streamRef.current = null;
+  };
+
+  const stop = useCallback(() => {
+    stopAskedRef.current = true;
+    const rec = recRef.current;
+    if (rec && rec.state !== "inactive") rec.stop();
+  }, []);
+
+  const start = useCallback(async () => {
+    if (!recordingSupported() || recRef.current || startingRef.current) return;
+    setError("");
+    startingRef.current = true;
+    stopAskedRef.current = false;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const rec = new MediaRecorder(stream);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => e.data?.size && chunksRef.current.push(e.data);
+      rec.onstop = async () => {
+        recRef.current = null;
+        release();
+        setListening(false);
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        chunksRef.current = [];
+        if (blob.size < 800) {
+          setError(recognitionErrorMessage("no-speech", langRef.current));
+          return;
+        }
+        setBusy(true);
+        try {
+          const out = await simulatorApi.transcribe(blob, langRef.current, blob.type.includes("ogg") ? "speech.ogg" : "speech.webm");
+          if (out.text) onResultRef.current?.(out.text, { changes: out.changes, raw: out.raw, path: "whisper" });
+          else setError(recognitionErrorMessage("no-speech", langRef.current));
+        } catch (e) {
+          const m = e?.response?.data?.error;
+          setError(
+            `${m?.message || "The server could not transcribe that."} ${m?.hint || "Switch to browser recognition, or type your answer."}`
+          );
+        } finally {
+          setBusy(false);
+        }
+      };
+      recRef.current = rec;
+      rec.start();
+      setListening(true);
+      maxTimer.current = setTimeout(stop, LISTEN.maxListen);       // never records for more than 30 s
+      if (stopAskedRef.current) stop();                            // released before the microphone was ready
+    } catch (e) {
+      release();
+      setError(recognitionErrorMessage(e?.name === "NotFoundError" ? "audio-capture" : "not-allowed", langRef.current));
+    } finally {
+      startingRef.current = false;
+    }
+  }, [stop]);
+
+  useEffect(
+    () => () => {
+      const rec = recRef.current;
+      if (rec) {
+        rec.onstop = null;
+        if (rec.state !== "inactive") rec.stop();
+      }
+      release();
+    },
+    []
+  );
+
+  return { supported, listening, interim: listening ? "Recording…" : "", busy, error, clearError: () => setError(""), start, stop };
+}
+
+/** Both paths behind one interface: `path` is "chrome" (the browser's recognition) or "whisper" (server). */
+export function useSpeechInput({ path, onResult, language }) {
+  const chrome = useSpeechRecognition({ onResult, language });
+  const whisper = useWhisperRecognition({ onResult, language });
+  return path === "whisper" ? { ...whisper, path } : { ...chrome, busy: false, path };
 }

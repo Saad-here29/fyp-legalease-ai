@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record a speech test set</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+  textarea { width: 100%; min-height: 9rem; font-size: 18px; }
+  #sentence { font-size: 28px; margin: 1rem 0; min-height: 3rem; }
+  button { font-size: 18px; padding: .7rem 1.2rem; margin: .25rem; }
+  #hold { background: #14322a; color: #fff; border: 0; border-radius: 999px; padding: 1.4rem 2rem; user-select: none; touch-action: none; }
+  #hold.on { background: #a4271e; }
+  .ur { font-family: "Noto Nastaliq Urdu", serif; direction: rtl; }
+  .meta { color: #555; }
+</style>
+</head>
+<body>
+<h1>Record a speech test set</h1>
+<p>For measuring word error rate with <code>wer.py</code>. Use <b>Chrome</b>. Paste your sentences (one per line, 30 is a good number), press
+<b>Start</b>, then for each sentence <b>hold the big button, read the sentence aloud, let go</b>. This page records your voice and, at the same time,
+asks Chrome to recognise it (Urdu, ur-PK). Nothing leaves your computer except Chrome's own recognition service. At the end,
+<b>Save</b> writes the recordings, <code>references.tsv</code> and <code>chrome.tsv</code> into a folder you pick.</p>
+<label>Sentences (one per line)<br><textarea id="lines" class="ur" dir="rtl">میری موکلہ خلع چاہتی ہے۔
+شوہر نے ایک سال سے نفقہ ادا نہیں کیا۔
+حق مہر پانچ لاکھ روپے مقرر ہوا تھا۔</textarea></label><br>
+<label>Language <select id="lang"><option value="ur-PK">Urdu (ur-PK)</option><option value="en-US">English (en-US)</option></select></label>
+<button id="start">Start</button>
+<div id="sentence" class="ur" dir="rtl"></div>
+<p class="meta" id="progress"></p>
+<button id="hold" disabled>Hold to record</button>
+<button id="redo" disabled>Redo this sentence</button>
+<p id="heard" class="meta ur" dir="rtl"></p>
+<button id="save" disabled>Save into a folder…</button>
+<p id="status" class="meta"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+let sentences = [], i = 0, takes = [], rec = null, sr = null, stream = null, chunks = [], chromeText = "";
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+$("start").onclick = () => {
+  sentences = $("lines").value.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (!sentences.length) return;
+  i = 0; takes = []; show(); $("hold").disabled = false; $("save").disabled = true;
+};
+function show() {
+  $("sentence").textContent = i < sentences.length ? sentences[i] : "All done. Press Save.";
+  $("progress").textContent = `${Math.min(i + 1, sentences.length)} of ${sentences.length}; recorded ${takes.filter(Boolean).length}`;
+  $("redo").disabled = !takes[i - 1] && i === 0;
+  $("hold").disabled = i >= sentences.length;
+  $("save").disabled = takes.filter(Boolean).length === 0;
+}
+async function begin() {
+  if (i >= sentences.length || rec) return;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  chunks = []; chromeText = "";
+  rec = new MediaRecorder(stream);
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.start();
+  if (SR) {
+    sr = new SR(); sr.lang = $("lang").value; sr.continuous = true; sr.interimResults = true;
+    sr.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript + " "; chromeText = t.trim(); $("heard").textContent = chromeText; };
+    try { sr.start(); } catch {}
+  }
+  $("hold").classList.add("on");
+}
+function end() {
+  if (!rec) return;
+  const r = rec; rec = null;
+  $("hold").classList.remove("on");
+  r.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    setTimeout(() => {                       // give Chrome a moment to finish its text, then stop it
+      try { sr && sr.abort(); } catch {}
+      takes[i] = { blob: new Blob(chunks, { type: r.mimeType || "audio/webm" }), chrome: chromeText };
+      i += 1; show();
+    }, 700);
+  };
+  r.stop();
+}
+$("hold").onpointerdown = (e) => { e.preventDefault(); $("hold").setPointerCapture(e.pointerId); begin(); };
+$("hold").onpointerup = end; $("hold").onpointercancel = end;
+$("redo").onclick = () => { i = Math.max(0, i - 1); takes[i] = null; show(); };
+$("save").onclick = async () => {
+  try {
+    const dir = await window.showDirectoryPicker({ mode: "readwrite" });
+    let refs = "", chrome = "";
+    for (let n = 0; n < sentences.length; n++) {
+      if (!takes[n]) continue;
+      const name = String(n + 1).padStart(2, "0");
+      const f = await dir.getFileHandle(name + ".webm", { create: true });
+      const w = await f.createWritable(); await w.write(takes[n].blob); await w.close();
+      refs += `${name}\t${sentences[n]}\n`; chrome += `${name}\t${takes[n].chrome.replace(/\s+/g, " ")}\n`;
+    }
+    for (const [file, text] of [["references.tsv", refs], ["chrome.tsv", chrome]]) {
+      const f = await dir.getFileHandle(file, { create: true });
+      const w = await f.createWritable(); await w.write(text); await w.close();
+    }
+    $("status").textContent = "Saved. Now run: cd backend, then venv\\Scripts\\python ..\\scripts\\simulator\\wer.py <that folder>";
+  } catch (e) { $("status").textContent = "Not saved: " + e.message; }
+};
+</script>
+</body>
+</html>
