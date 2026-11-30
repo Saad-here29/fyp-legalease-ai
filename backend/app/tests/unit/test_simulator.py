@@ -1043,3 +1043,41 @@ def test_an_existing_database_gets_the_new_columns_without_losing_rows(monkeypat
         assert c.execute(text("SELECT id, hotseat FROM sim_sessions")).fetchall() == [("s1", 0)]
     simdb._add_missing_columns()                                  # running it again changes nothing
     eng.dispose()
+
+
+# ------------------------------------------------------------------ Urdu speaker labels (found in the live run)
+
+LIVE_URDU_LABELLED = ("جج: برائے مہربانی اس بات کا دستاویزی ثبوت پیش کریں کہ حمزہ کی موجودہ گھر میں رہائش "
+                      "اس کی فلاح و بہبود کے لیے کیسے بہتر ہے۔")
+
+
+def test_a_short_urdu_label_at_the_start_of_a_reply_is_removed():
+    out = cap_reply(LIVE_URDU_LABELLED, "ur", "judge")
+    assert out.startswith("برائے مہربانی") and "جج:" not in out and out.endswith("ہے۔")
+    assert cap_reply("وکیل مخالف: جناب عالی، ماں نے دوسری شادی کر لی ہے۔", "ur", "counsel") == "جناب عالی، ماں نے دوسری شادی کر لی ہے۔"
+    assert cap_reply("Judge: Please proceed.", "en", "judge") == "Please proceed."          # the English rule is unchanged
+
+
+def test_a_colon_later_in_an_urdu_sentence_or_with_too_few_words_after_it_is_kept():
+    long_lead = "عدالت کو بتائیں کہ یہ بات کب ہوئی: پچھلے سال کے آخر میں۔"
+    assert cap_reply(long_lead, "ur", "judge") == long_lead                  # five words before the colon: not a label
+    assert cap_reply("جج: ٹھیک ہے۔", "ur", "judge") == "جج: ٹھیک ہے۔"        # nothing left to say if it were removed
+
+
+def test_urdu_speaker_tags_split_a_reply_like_the_english_ones():
+    raw = "جج: عدالت کو سکول کی رپورٹیں پیش کریں۔ مخالف وکیل: والد کہتے ہیں کہ بیٹے کو باپ کی ضرورت ہے۔"
+    assert split_turns(raw, "judge") == [("judge", "عدالت کو سکول کی رپورٹیں پیش کریں۔"),
+                                         ("counsel", "والد کہتے ہیں کہ بیٹے کو باپ کی ضرورت ہے۔")]
+    assert split_turns("عدالت نوٹ کرتی ہے۔وکیل: جناب عالی، میں متفق نہیں ہوں۔", "judge")[1][0] == "counsel"
+    assert split_turns("جج: جاری رکھیں۔ جسٹس: جلدی کریں۔", "judge") == [("judge", "جاری رکھیں۔ جلدی کریں۔")]
+
+
+def test_an_urdu_reply_with_two_speakers_becomes_two_bubbles(api, fake_ai):
+    client, u = api
+    sid = client.post("/api/v1/simulator/sessions", json={"scenario_id": JUDGE_SCENARIO, "language": "ur"},
+                      headers=_hdr(u["student"])).json()["id"]
+    fake_ai.chat_replies = ["جج: سکول کی رپورٹیں پیش کریں۔ مخالف وکیل: والد کہتے ہیں کہ بیٹے کو باپ کی ضرورت ہے۔"]
+    r = _say(client, u["student"], sid, "بچے کی بہتری ماں کے پاس ہے۔").json()
+    assert [(t["persona"], t["text"]) for t in r["ai_turns"]] == [
+        ("judge", "سکول کی رپورٹیں پیش کریں۔"), ("counsel", "والد کہتے ہیں کہ بیٹے کو باپ کی ضرورت ہے۔")]
+

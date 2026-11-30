@@ -69,15 +69,20 @@ def _iso(dt: datetime | None) -> str | None:
 
 _STAGE = re.compile(r"\*[^*\n]{1,80}\*")
 _LABEL = re.compile(r"^\s*(?:[A-Z][\w.'-]*\s){0,3}[A-Z][\w.'-]*:\s+")
+# The same for Urdu: one to three Urdu words and a colon at the start ("جج: ..."), followed by at least three more
+# words. The lookahead keeps a reply whose colon comes late in a long sentence intact.
+_LABEL_UR = re.compile(r"^\s*(?:[\u0600-\u06FF]+\s+){0,2}[\u0600-\u06FF]+\s*[:\uff1a]\s+(?=\S+(?:\s+\S+){2,})")
 _SENTENCE_END = re.compile(r"(?<=[.!?\u06d4\u061f])\s+")      # also the Urdu full stop and question mark
 _TERMINAL = re.compile(r"[.!?\u06d4\u061f][\"'\u201d)\]]*$")
 # A speaker tag at the start of a reply, or in the middle after the end of a sentence (or a line break).
 _TAG = re.compile(r"(?:^|(?<=[.!?\u06d4\u061f\"\u201d])\s*|(?<=\n)\s*)[*_\[]*\s*"
-                  r"(JUDGE|OPPOSING\s+COUNSEL|COUNSEL)\s*[*_\]]*\s*[:\uff1a]\s*[*_\]]*\s*", re.I)
+                  r"(JUDGE|OPPOSING\s+COUNSEL|COUNSEL|جج|جسٹس|منصف|مخالف\s+وکیل|وکیل\s+مخالف|وکیل)"
+                  r"\s*[*_\]]*\s*[:\uff1a]\s*[*_\]]*\s*", re.I)
+_JUDGE_TAGS = ("JUDGE", "جج", "جسٹس", "منصف")
 
 
 def _persona_of(tag: str) -> str:
-    return "judge" if tag.upper().startswith("JUDGE") else "counsel"
+    return "judge" if tag.upper() in _JUDGE_TAGS else "counsel"
 
 
 def split_turns(text: str, default: str) -> list[tuple[str, str]]:
@@ -123,7 +128,8 @@ def cap_reply(text: str, language: str = "en", persona: str | None = None,
     t = (text or "").replace("**", "").replace("__", "").replace("`", "")
     t = _STAGE.sub(" ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = _LABEL.sub("", t, count=1).strip().strip('"\u201c\u201d').strip()
+    t = _LABEL.sub("", t, count=1)
+    t = _LABEL_UR.sub("", t, count=1).strip().strip('"\u201c\u201d').strip()
     if not t:
         return ""
     sentences = _SENTENCE_END.split(t)
