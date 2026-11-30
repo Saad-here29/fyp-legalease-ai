@@ -135,6 +135,7 @@ const VOICE_PROFILE = {
   witness: { gender: "male", pitch: 1.12, rate: 1.0 },
   client: { gender: "female", pitch: 1.05, rate: 0.98 },
   counsel: { gender: "female", pitch: 0.82, rate: 1.06 },
+  reader: { gender: "female", pitch: 1.3, rate: 1.05 },        // the court reader's scripted announcements
 };
 const FEMALE = /female|zira|samantha|aria|jenny|hazel|susan|libby|sonia|natasha|catherine|karen|moira|tessa|fiona|victoria|heera|ava|emma|uzma/i;
 const MALE = /\bmale\b|david|mark|guy|ryan|james|george|daniel|alex|thomas|oliver|fred|ravi|rishi|liam|asad/i;

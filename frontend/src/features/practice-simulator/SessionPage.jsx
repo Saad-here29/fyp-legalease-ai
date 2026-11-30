@@ -2,38 +2,78 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, Lightbulb, Loader2, Mic, MicOff, Timer, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import {
+  AlertCircle, FileText, Gavel as GavelIcon, Lightbulb, Loader2, MonitorUp, Mic, MicOff, TriangleAlert, Volume2,
+  VolumeX, Bell, BellOff,
+} from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
 import { LANGUAGE_LABEL, SPEAKER_LABEL, clock, isUrdu } from "./meta";
 import { hasVoiceFor, onVoicesChanged, speak, stopSpeaking, useSpeechRecognition, voiceSupport } from "./speech";
+import CourtroomScene from "./courtroom/CourtroomScene";
+import { seatForPersona } from "./courtroom/seats";
+import { isOrder, playGavel } from "./courtroom/gavel";
 import "./urdu.css";
 
-// The courtroom session screen (FR-PS-02): a live transcript, a big
-// push-to-talk microphone button, and a typed-answer box that is always there.
-// What the microphone hears is put in that box so it can be corrected before
-// anything is sent. The AI's reply is spoken in a voice chosen for its role
-// (judge, witness, client, counsel) when the browser has one. In Urdu mode the
-// text is shown right to left in Nastaliq, and if no Urdu voice is installed
-// the page says so and shows the text only.
+// The courtroom session screen (FR-PS-02). A scene shows who is speaking; below it are the live
+// transcript, a big push-to-talk button, a box where what the microphone heard can be corrected
+// before anything is sent, an Objection button, and the exhibits. In two-lawyer mode there are two
+// of each (Lawyer A and Lawyer B) and the one AI is the judge.
+
+const READER = {
+  en: (title) => `All rise. The court is in session: ${title}.`,
+  ur: () => "سب کھڑے ہو جائیں۔ عدالت کی کارروائی شروع ہوتی ہے۔",
+};
+const READER_TIME_UP = { en: "Time is up.", ur: "وقت ختم ہو گیا ہے۔" };
+const OBJECTION = { en: "Objection, My Lady. ", ur: "اعتراض جناب عالی۔ " };
+const FLAG = { sound: "legalease.sim.sound", projector: "legalease.sim.projector" };
+
+const readFlag = (key, fallback) => {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === "1";
+  } catch {
+    return fallback;
+  }
+};
+const writeFlag = (key, value) => {
+  try {
+    localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    /* the choice is simply not remembered */
+  }
+};
+
+// Exhibits: the documents and the evidence in the case file, lettered A, B, C ...
+const exhibitsOf = (file) =>
+  [...(file?.documents || []), ...(file?.evidence || [])].map((text, i) => ({ letter: String.fromCharCode(65 + (i % 26)), text }));
 
 export default function SessionPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const support = voiceSupport();
-  const [draft, setDraft] = useState("");
-  const [heard, setHeard] = useState(false);            // the box holds dictated words that were not checked yet
-  const [problem, setProblem] = useState(null);         // { message, hint }: busy, offline, ...
+  const [drafts, setDrafts] = useState({ a: "", b: "" });
+  const [heard, setHeard] = useState({ a: false, b: false });   // a box holds dictated words not yet checked
+  const [problem, setProblem] = useState(null);                 // { message, hint }: busy, offline, ...
   const [voiceOn, setVoiceOn] = useState(support.synthesis);
+  const [soundOn, setSoundOn] = useState(() => readFlag(FLAG.sound, true));
+  const [projector, setProjector] = useState(() => readFlag(FLAG.projector, false));
   const [speaking, setSpeaking] = useState(false);
+  const [stage, setStage] = useState(null);                     // { seat, label, text }: who speaks now
+  const [gavelKey, setGavelKey] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(null);
+  const [tick, setTick] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
   const [, setVoicesVersion] = useState(0);
   const endedRef = useRef(false);
   const openingSpoken = useRef(false);
+  const queueToken = useRef(0);
+  const stageTimer = useRef(null);
   const listRef = useRef(null);
-  const boxRef = useRef(null);
+  const sceneRef = useRef(null);
+  const boxRefs = useRef({ a: null, b: null });
 
   const key = ["sim-session", id];
   const { data: session, isLoading, isError, error } = useQuery({
@@ -44,27 +84,64 @@ export default function SessionPage() {
   });
 
   const language = session?.language || "en";
+  const hotseat = Boolean(session?.hotseat);
   const speaker = session?.scenario.ai_speaker;
 
   // Browsers fill their voice list late; re-render when it changes.
   useEffect(() => onVoicesChanged(() => setVoicesVersion((v) => v + 1)), []);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const on = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
 
-  // Speak one or more replies in order, each in the voice of its own speaker.
-  const say = useCallback(
+  // ---- who speaks: a queue of lines, each lit on its seat, shown as a subtitle, spoken in its own voice
+  const announce = useCallback(
     (items) => {
-      if (!voiceOn || !support.synthesis) return;
-      const queue = (Array.isArray(items) ? items : [items]).filter((t) => t?.text);
-      const next = (n) => {
-        if (n >= queue.length) {
+      queueToken.current += 1;
+      const token = queueToken.current;
+      clearTimeout(stageTimer.current);
+      const step = (n) => {
+        if (token !== queueToken.current) return;
+        if (n >= items.length) {
           setSpeaking(false);
+          stageTimer.current = setTimeout(() => token === queueToken.current && setStage(null), 1600);
           return;
         }
-        const ok = speak(queue[n].text, queue[n].persona || speaker, { language, onEnd: () => next(n + 1) });
-        setSpeaking(ok);
+        const it = items[n];
+        setStage({ seat: it.seat, label: it.label, text: it.text });
+        if (it.gavel && soundOn && playGavel()) setGavelKey((k) => k + 1);
+        let moved = false;
+        const next = () => {
+          if (moved) return;
+          moved = true;
+          clearTimeout(stageTimer.current);
+          step(n + 1);
+        };
+        const spoke = voiceOn && support.synthesis && it.voice ? speak(it.text, it.voice, { language, onEnd: next }) : false;
+        setSpeaking(spoke);
+        // With no voice (or if the browser never reports the end) the line stays on screen for a while.
+        stageTimer.current = setTimeout(next, spoke ? 20000 : Math.max(1800, 45 * it.text.length));
       };
-      next(0);
+      step(0);
     },
-    [voiceOn, support.synthesis, speaker, language]
+    [soundOn, voiceOn, support.synthesis, language]
+  );
+
+  const linesFor = useCallback(
+    (turns) =>
+      turns
+        .filter((t) => t?.text)
+        .map((t) => {
+          const persona = t.persona || speaker;
+          return { seat: seatForPersona(persona), label: SPEAKER_LABEL[persona], text: t.text, voice: persona,
+            gavel: persona === "judge" && isOrder(t.text) };
+        }),
+    [speaker]
   );
 
   // ---- the model calls
@@ -95,19 +172,28 @@ export default function SessionPage() {
     end.mutate();
   }, [end]);
 
+  const userSeat = (who) => (hotseat && who === "b" ? "opposing" : "userCounsel");
+  const userLabel = (who) => (hotseat ? `Lawyer ${who.toUpperCase()}` : "You");
+
   const turn = useMutation({
-    mutationFn: (text) => simulatorApi.sendTurn(id, text),
-    onMutate: () => setProblem(null),
+    mutationFn: ({ text, who }) => simulatorApi.sendTurn(id, text, hotseat ? who : undefined),
+    onMutate: ({ text, who }) => {
+      setProblem(null);
+      queueToken.current += 1;                                  // stop any queue; this line is now the speaker
+      clearTimeout(stageTimer.current);
+      setStage({ seat: userSeat(who), label: userLabel(who), text });
+    },
     onSuccess: (data) => {
       // One bubble per speaker: the server splits a reply that has two speakers.
       const replies = data.ai_turns || [data.ai_turn];
       append({ user_turns: data.user_turns, seconds_remaining: data.seconds_remaining }, data.user_turn, ...replies);
       if (data.seconds_remaining != null) setSecondsLeft(data.seconds_remaining);
-      say(replies);
+      announce(linesFor(replies));
     },
-    onError: (e, text) => {
+    onError: (e, { text, who }) => {
       const err = apiError(e, "Your answer could not be sent.");
-      setDraft((d) => d || text);                     // nothing is lost: it goes back in the box
+      setStage(null);
+      setDrafts((d) => ({ ...d, [who]: d[who] || text }));      // nothing is lost: it goes back in the box
       if (err.code === "time_limit_reached") {
         setSecondsLeft(0);
         return;
@@ -139,34 +225,49 @@ export default function SessionPage() {
     onError: (e) => toast.error(apiError(e, "Could not change the language.").message),
   });
 
+  const waiting = turn.isPending || hint.isPending;
+  const timeUp = secondsLeft === 0;
+  const finished = session?.status !== "active";
+
   const submit = useCallback(
-    (text) => {
-      const t = (text ?? "").trim();
+    (who) => {
+      const t = (drafts[who] ?? "").trim();
       if (!t || turn.isPending || end.isPending || secondsLeft === 0) return;
       stopSpeaking();
       setSpeaking(false);
-      setDraft("");
-      setHeard(false);
-      turn.mutate(t);
+      setDrafts((d) => ({ ...d, [who]: "" }));
+      setHeard((h) => ({ ...h, [who]: false }));
+      turn.mutate({ text: t, who });
     },
-    [turn, end.isPending, secondsLeft]
+    [drafts, turn, end.isPending, secondsLeft]
   );
 
   // ---- voice input: hold to talk, let go, then check the words and press Send
-  const speech = useSpeechRecognition({
-    language,
-    onResult: (text) => {
-      setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text));
-      setHeard(true);
-      boxRef.current?.focus();
-    },
-  });
-  const beginTalk = () => {
+  const dictated = (who) => (text) => {
+    setDrafts((d) => ({ ...d, [who]: d[who].trim() ? `${d[who].trim()} ${text}` : text }));
+    setHeard((h) => ({ ...h, [who]: true }));
+    boxRefs.current[who]?.focus();
+  };
+  const speechA = useSpeechRecognition({ language, onResult: dictated("a") });
+  const speechB = useSpeechRecognition({ language, onResult: dictated("b") });
+  const speechOf = { a: speechA, b: speechB };
+  const beginTalk = (who) => {
     stopSpeaking();
     setSpeaking(false);
-    speech.start();
+    queueToken.current += 1;
+    speechOf[who].start();
   };
-  const endTalk = () => speech.stop();
+  const endTalk = (who) => speechOf[who].stop();
+
+  const objection = (who) => {
+    const text = OBJECTION[language];
+    setDrafts((d) => ({ ...d, [who]: d[who].startsWith(text) ? d[who] : `${text}${d[who]}` }));
+    queueToken.current += 1;
+    clearTimeout(stageTimer.current);
+    setStage({ seat: userSeat(who), label: userLabel(who), text: language === "ur" ? "اعتراض!" : "Objection!" });
+    stageTimer.current = setTimeout(() => setStage(null), 1400);
+    boxRefs.current[who]?.focus();
+  };
 
   // ---- effects
   useEffect(() => {
@@ -180,21 +281,35 @@ export default function SessionPage() {
   }, [secondsLeft]);
 
   useEffect(() => {
-    if (secondsLeft === 0 && session?.status === "active") endSession();
-  }, [secondsLeft, session?.status, endSession]);
+    if (secondsLeft === 0 && session?.status === "active") {
+      announce([{ seat: "reader", label: "Court reader", text: READER_TIME_UP[language], voice: "reader", gavel: true }]);
+      endSession();
+    }
+  }, [secondsLeft, session?.status, endSession, announce, language]);
 
+  // The court opens: the reader calls the court to order (one tap of the gavel), then the opening line.
   useEffect(() => {
     if (session && !openingSpoken.current && session.turns.length === 1) {
       openingSpoken.current = true;
-      say(session.turns[0]);
+      announce([
+        { seat: "reader", label: "Court reader", text: READER[language](session.scenario.title), voice: "reader", gavel: true },
+        ...linesFor(session.turns),
+      ]);
     }
-  }, [session, say]);
+  }, [session, announce, linesFor, language]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [session?.turns.length, turn.isPending]);
 
-  useEffect(() => stopSpeaking, []);
+  useEffect(
+    () => () => {
+      queueToken.current += 1;
+      clearTimeout(stageTimer.current);
+      stopSpeaking();
+    },
+    []
+  );
 
   const toggleVoice = () => {
     if (voiceOn) {
@@ -202,6 +317,22 @@ export default function SessionPage() {
       setSpeaking(false);
     }
     setVoiceOn((v) => !v);
+  };
+  const toggleSound = () => {
+    setSoundOn((v) => {
+      writeFlag(FLAG.sound, !v);
+      return !v;
+    });
+  };
+  const toggleProjector = () => {
+    setProjector((v) => {
+      writeFlag(FLAG.projector, !v);
+      return !v;
+    });
+  };
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else sceneRef.current?.requestFullscreen?.().catch(() => toast.error("This browser would not go full screen."));
   };
 
   if (isLoading) {
@@ -225,274 +356,362 @@ export default function SessionPage() {
 
   const sc = session.scenario;
   const isStudent = session.flavour === "student";
-  const finished = session.status !== "active";
-  const waiting = turn.isPending || hint.isPending;
-  const timeUp = secondsLeft === 0;
   const userTurns = session.user_turns;
   const progressPct = Math.min(100, Math.round((userTurns / session.suggested_turns) * 100));
   const urdu = language === "ur";
   const urduVoiceMissing = urdu && support.synthesis && voiceOn && !hasVoiceFor("ur");
-  const labelOf = (t) => (t.speaker === "user" ? "You" : SPEAKER_LABEL[t.persona || speaker]);
+  const labelOf = (t) => {
+    if (t.speaker === "user") return hotseat && t.participant ? `Lawyer ${t.participant.toUpperCase()}` : "You";
+    return SPEAKER_LABEL[t.persona || speaker];
+  };
+  const exhibits = exhibitsOf(sc.case_file);
+  const elapsed = Math.max(0, Math.floor((Date.now() - new Date(session.started_at).getTime()) / 1000));
+  const clockInfo = session.time_limit_seconds != null
+    ? { label: "Time left", value: clock(secondsLeft ?? session.seconds_remaining), warn: secondsLeft != null && secondsLeft <= 60 }
+    : { label: "Elapsed", value: clock(tick >= 0 ? elapsed : 0), warn: false };
+  const listening = speechA.listening ? "a" : speechB.listening ? "b" : null;
+  const shownStage = listening
+    ? { seat: userSeat(listening), label: userLabel(listening), text: speechOf[listening].interim || "Listening…" }
+    : stage;
+  const thinkingSeat = turn.isPending ? seatForPersona(hotseat ? "judge" : speaker) : null;
+  const canObject = sc.mode === "oral_argument";
+  const idleText = sc.mode === "client_interview" ? "Interview in chambers. Ask your first question."
+    : hotseat ? "Both counsel are before the court. Lawyer A or Lawyer B may speak." : "The court is in session.";
+  const panels = hotseat
+    ? session.participants.map((p) => ({ who: p.id, title: p.label, sub: p.role }))
+    : [{ who: "a", title: "Your answer", sub: "" }];
 
   return (
-    <AppShell
-      eyebrow={`${sc.mode_label} · ${isStudent ? "Student mode" : "Lawyer mode"}`}
-      title={sc.title}
-      subtitle={`You: ${sc.user_role}. The AI: ${sc.ai_role}.`}
-      headerActions={
-        <>
-          <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden" role="group" aria-label="Conversation language">
-            {["en", "ur"].map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => l !== language && setLang.mutate(l)}
-                disabled={setLang.isPending || finished}
-                aria-pressed={language === l}
-                className={`min-h-[44px] px-4 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink ${
-                  language === l ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"
-                } ${l === "ur" ? "ds-urdu-input" : ""}`}
+    <AppShell bare>
+      <div className={`flex-1 min-h-0 overflow-y-auto ${projector ? "court-projector" : ""}`}>
+        <div className="mx-auto w-full max-w-[1480px] px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+          {/* ---------------------------------------------------------- header */}
+          <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0 flex-1 basis-[340px]">
+              <p className="ds-meta">
+                {sc.mode_label} · {hotseat ? "Two lawyers, one laptop" : isStudent ? "Student mode" : "Lawyer mode"}
+              </p>
+              <h1 className="ds-h2 !text-[28px] !leading-[34px]">{sc.title}</h1>
+              <p className="ds-meta mt-1">
+                {hotseat ? `${session.participants[0].label}: ${session.participants[0].role}. ${session.participants[1].label}: ${session.participants[1].role}.`
+                  : `You: ${sc.user_role}. The AI: ${sc.ai_role}.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden" role="group" aria-label="Conversation language">
+                {["en", "ur"].map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => l !== language && setLang.mutate(l)}
+                    disabled={setLang.isPending || finished}
+                    aria-pressed={language === l}
+                    className={`min-h-[40px] px-4 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink ${
+                      language === l ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"
+                    } ${l === "ur" ? "ds-urdu-input" : ""}`}
+                  >
+                    {LANGUAGE_LABEL[l]}
+                  </button>
+                ))}
+              </div>
+              {support.synthesis && (
+                <button onClick={toggleVoice} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={voiceOn}>
+                  {voiceOn ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
+                  Voice {voiceOn ? "on" : "off"}
+                </button>
+              )}
+              <button onClick={toggleSound} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={soundOn}>
+                {soundOn ? <Bell className="h-4 w-4" aria-hidden="true" /> : <BellOff className="h-4 w-4" aria-hidden="true" />}
+                Gavel {soundOn ? "on" : "off"}
+              </button>
+              <button onClick={toggleProjector} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={projector}>
+                <MonitorUp className="h-4 w-4" aria-hidden="true" /> Projector view
+              </button>
+              <button onClick={endSession} disabled={end.isPending || finished} className="ds-btn-secondary !min-h-[40px] !px-4">
+                {end.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                End and get feedback
+              </button>
+            </div>
+          </header>
+
+          {/* ---------------------------------------------------------- the courtroom */}
+          <CourtroomScene
+            rootRef={sceneRef}
+            scenario={sc}
+            hotseat={hotseat}
+            participants={session.participants}
+            stage={shownStage}
+            thinkingSeat={thinkingSeat}
+            gavelKey={gavelKey}
+            clock={clockInfo}
+            fullscreen={fullscreen}
+            onFullscreen={toggleFullscreen}
+            idleText={idleText}
+          />
+
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+            {/* -------------------------------------------------------- transcript and controls */}
+            <section aria-label="The hearing" className="min-w-0">
+              <div
+                ref={listRef}
+                className="h-[28vh] min-h-[190px] overflow-y-auto border border-ds-rule rounded-ds bg-ds-sheet p-4 sm:p-5 space-y-3"
+                aria-live="polite"
+                aria-label="Transcript"
               >
-                {LANGUAGE_LABEL[l]}
-              </button>
-            ))}
-          </div>
-          {support.synthesis && (
-            <button onClick={toggleVoice} className="ds-btn-secondary" aria-pressed={voiceOn}>
-              {voiceOn ? <Volume2 className="h-5 w-5" aria-hidden="true" /> : <VolumeX className="h-5 w-5" aria-hidden="true" />}
-              Voice {voiceOn ? "on" : "off"}
-            </button>
-          )}
-          <button onClick={endSession} disabled={end.isPending || finished} className="ds-btn-secondary">
-            {end.isPending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
-            End and get feedback
-          </button>
-        </>
-      }
-    >
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-        {/* ---------------------------------------------------------- the hearing */}
-        <section aria-label="The hearing" className="min-w-0">
-          <div
-            ref={listRef}
-            className="h-[44vh] min-h-[300px] overflow-y-auto border border-ds-rule rounded-ds bg-ds-sheet p-4 sm:p-6 space-y-4"
-            aria-live="polite"
-            aria-label="Transcript"
-          >
-            {session.turns.map((t) => (
-              <TurnBubble key={t.idx} turn={t} label={labelOf(t)} />
-            ))}
-            {waiting && (
-              <p className="flex items-center gap-2 ds-meta" role="status">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                {hint.isPending ? "The coach is thinking…" : `${SPEAKER_LABEL[speaker]} is replying…`}
+                {session.turns.map((t) => (
+                  <TurnBubble key={t.idx} turn={t} label={labelOf(t)} hotseat={hotseat} />
+                ))}
+                {waiting && (
+                  <p className="flex items-center gap-2 ds-meta" role="status">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    {hint.isPending ? "The coach is thinking…" : `${SPEAKER_LABEL[hotseat ? "judge" : speaker]} is thinking…`}
+                  </p>
+                )}
+              </div>
+
+              {problem && (
+                <div className="mt-4 p-4 rounded-ds bg-ds-seal-tint text-ds-seal ds-body" role="alert">
+                  <p className="font-semibold">{problem.message}</p>
+                  {problem.hint && <p>{problem.hint}</p>}
+                </div>
+              )}
+              {!support.recognition && (
+                <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+                  <MicOff className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>Voice input is not available in this browser. Use Chrome or Edge for the microphone. You can type your answers below.</span>
+                </p>
+              )}
+              {(speechA.error || speechB.error) && (
+                <p className="mt-4 flex items-start justify-between gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="alert">
+                  <span>{speechA.error || speechB.error}</span>
+                  <button onClick={() => { speechA.clearError(); speechB.clearError(); }} className="ds-link shrink-0">Dismiss</button>
+                </p>
+              )}
+              {urduVoiceMissing && (
+                <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+                  <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    No Urdu voice is installed in this browser, so the Urdu replies are shown as text only and are
+                    not spoken. You can add an Urdu voice in your system&apos;s speech settings.
+                  </span>
+                </p>
+              )}
+              {timeUp && (
+                <p className="mt-4 p-4 rounded-ds bg-ds-seal-tint text-ds-seal ds-body font-semibold" role="alert">
+                  Time is up. Ending the session to prepare your feedback…
+                </p>
+              )}
+
+              {/* ------------------------------------------------------ talk or type, one panel per lawyer */}
+              <div className={`mt-6 grid gap-6 ${hotseat ? "md:grid-cols-2" : ""}`}>
+                {panels.map((p) => (
+                  <LawyerPanel
+                    key={p.who}
+                    panel={p}
+                    hotseat={hotseat}
+                    urdu={urdu}
+                    support={support}
+                    speech={speechOf[p.who]}
+                    otherListening={listening !== null && listening !== p.who}
+                    draft={drafts[p.who]}
+                    heard={heard[p.who]}
+                    onDraft={(v) => setDrafts((d) => ({ ...d, [p.who]: v }))}
+                    boxRef={(el) => { boxRefs.current[p.who] = el; }}
+                    busy={waiting || finished || timeUp}
+                    sending={turn.isPending}
+                    speaking={speaking}
+                    aiName={SPEAKER_LABEL[hotseat ? "judge" : speaker]}
+                    canObject={canObject}
+                    onBegin={() => beginTalk(p.who)}
+                    onEnd={() => endTalk(p.who)}
+                    onSend={() => submit(p.who)}
+                    onObjection={() => objection(p.who)}
+                  />
+                ))}
+              </div>
+            </section>
+
+            {/* -------------------------------------------------------- side panel */}
+            <aside aria-label="The case" className="space-y-7">
+              <div className="ds-section">
+                <p className="ds-eyebrow mb-2">Progress</p>
+                <p className="ds-body">
+                  {userTurns} {userTurns === 1 ? "answer" : "answers"} · aim for {session.suggested_turns} or more
+                </p>
+                <div className="mt-2 h-2 rounded-full bg-ds-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-label="Answers given">
+                  <div className="h-2 rounded-full bg-ds-ink" style={{ width: `${progressPct}%` }} />
+                </div>
+              </div>
+
+              <div className="ds-section" aria-label="Exhibits">
+                <p className="ds-eyebrow mb-2">Exhibits</p>
+                {exhibits.length ? (
+                  <ul className="space-y-2" data-testid="exhibits">
+                    {exhibits.map((x) => (
+                      <li key={x.letter + x.text} className="flex items-start gap-3 ds-body">
+                        <span className="mt-0.5 inline-flex h-6 min-w-[26px] items-center justify-center rounded-ds-sm bg-ds-ink px-1.5 text-[12px] font-semibold text-white">{x.letter}</span>
+                        <span className="flex items-start gap-1.5"><FileText className="h-4 w-4 mt-1 shrink-0 text-ds-text-2" aria-hidden="true" />{x.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="ds-meta">No exhibits yet. The client has not shown you any papers: ask what she has.</p>
+                )}
+              </div>
+
+              {isStudent && !hotseat && (
+                <div className="ds-section">
+                  <p className="ds-eyebrow mb-2">Coach</p>
+                  <button
+                    onClick={() => hint.mutate()}
+                    disabled={waiting || finished || session.hints_used >= session.hint_limit}
+                    className="ds-btn-secondary w-full"
+                  >
+                    <Lightbulb className="h-5 w-5" aria-hidden="true" />
+                    Coach hint ({Math.max(0, session.hint_limit - session.hints_used)} left)
+                  </button>
+                  <p className="ds-meta mt-2">A hint points to a technique. It never gives the answer. Hints are in English.</p>
+                </div>
+              )}
+
+              <div className="ds-section">
+                <p className="ds-eyebrow mb-2">The case</p>
+                <ul className="space-y-2 ds-body list-disc pl-5">
+                  {sc.case_file.facts.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="ds-section">
+                <p className="ds-eyebrow mb-2">Your goals</p>
+                <ul className="space-y-1 ds-body list-disc pl-5">
+                  {sc.learning_goals.map((g) => (
+                    <li key={g}>{g}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <p className="flex items-start gap-2 ds-meta">
+                <TriangleAlert className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
+                <span>{sc.review_status}. The AI plays from a file of invented facts and does not look up the law yet. The court reader is a scripted announcer, not the AI.</span>
               </p>
-            )}
-            {speech.listening && (
-              <p className={`ds-meta italic text-right ${isUrdu(speech.interim) ? "ds-urdu" : ""}`} role="status">
-                {speech.interim || "Listening…"}
-              </p>
-            )}
+            </aside>
           </div>
-
-          {problem && (
-            <div className="mt-4 p-4 rounded-ds bg-ds-seal-tint text-ds-seal ds-body" role="alert">
-              <p className="font-semibold">{problem.message}</p>
-              {problem.hint && <p>{problem.hint}</p>}
-            </div>
-          )}
-          {!support.recognition && (
-            <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
-              <MicOff className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>Voice input is not available in this browser. Use Chrome or Edge for the microphone. You can type your answers below.</span>
-            </p>
-          )}
-          {speech.error && (
-            <p className="mt-4 flex items-start justify-between gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="alert">
-              <span>{speech.error}</span>
-              <button onClick={speech.clearError} className="ds-link shrink-0">Dismiss</button>
-            </p>
-          )}
-          {urduVoiceMissing && (
-            <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
-              <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>
-                No Urdu voice is installed in this browser, so the AI&apos;s Urdu replies are shown as text only and are
-                not spoken. You can add an Urdu voice in your system&apos;s speech settings.
-              </span>
-            </p>
-          )}
-          {timeUp && (
-            <p className="mt-4 p-4 rounded-ds bg-ds-seal-tint text-ds-seal ds-body font-semibold" role="alert">
-              Time is up. Ending the session to prepare your feedback…
-            </p>
-          )}
-
-          {/* ---------------------------------------------------------- talk or type */}
-          <div className="mt-6 flex flex-col items-center gap-3">
-            <button
-              type="button"
-              disabled={!support.recognition || waiting || finished || timeUp}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture?.(e.pointerId);
-                beginTalk();
-              }}
-              onPointerUp={endTalk}
-              onPointerCancel={endTalk}
-              onKeyDown={(e) => {
-                if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-                  e.preventDefault();
-                  beginTalk();
-                }
-              }}
-              onKeyUp={(e) => {
-                if (e.key === " " || e.key === "Enter") {
-                  e.preventDefault();
-                  endTalk();
-                }
-              }}
-              aria-pressed={speech.listening}
-              aria-label={`Hold to talk in ${urdu ? "Urdu" : "English"}`}
-              className={`relative h-28 w-28 rounded-full flex items-center justify-center text-white select-none touch-none
-                transition-colors focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ds-ink
-                disabled:bg-ds-disabled disabled:text-ds-text-2 disabled:cursor-not-allowed ${
-                speech.listening ? "bg-ds-seal" : "bg-ds-ink hover:bg-ds-ink-2"
-              }`}
-            >
-              {speech.listening && <span className="absolute inset-0 rounded-full border-4 border-ds-seal/40 animate-ping" aria-hidden="true" />}
-              {support.recognition ? <Mic className="h-12 w-12" strokeWidth={1.6} aria-hidden="true" /> : <MicOff className="h-12 w-12" strokeWidth={1.6} aria-hidden="true" />}
-            </button>
-            <p className="ds-meta" role="status">
-              {!support.recognition
-                ? "Microphone not available"
-                : speech.listening
-                  ? "Listening… let go when you finish"
-                  : speaking
-                    ? `${SPEAKER_LABEL[speaker]} is speaking. Hold to talk and interrupt.`
-                    : `Hold to talk (${urdu ? "Urdu" : "English"}), or hold Space`}
-            </p>
-          </div>
-
-          <form
-            className="mt-6"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit(draft);
-            }}
-          >
-            <label htmlFor="typed-answer" className="ds-label">
-              {heard ? "What I heard: check it, edit it if needed, then press Send" : "Your answer: type, or use the microphone and check the words here"}
-            </label>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <textarea
-                id="typed-answer"
-                ref={boxRef}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    submit(draft);
-                  }
-                }}
-                rows={2}
-                maxLength={1500}
-                dir={urdu || isUrdu(draft) ? "rtl" : "ltr"}
-                lang={urdu ? "ur" : "en"}
-                placeholder={urdu ? "اپنا جواب یہاں لکھیں" : "Press Enter to send. Courtroom answers are short."}
-                disabled={finished || timeUp}
-                className={`ds-input py-3 min-h-[76px] resize-y ${urdu || isUrdu(draft) ? "ds-urdu-input" : ""} ${heard ? "border-ds-seal" : ""}`}
-              />
-              <button type="submit" disabled={!draft.trim() || waiting || finished || timeUp} className="ds-btn-primary sm:self-end">
-                {turn.isPending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
-                Send
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* ---------------------------------------------------------- side panel */}
-        <aside aria-label="The case" className="space-y-8">
-          {session.time_limit_seconds != null && (
-            <div className="ds-section">
-              <p className="ds-eyebrow mb-2">Time limit</p>
-              <p className={`ds-figure flex items-center gap-3 ${secondsLeft != null && secondsLeft <= 60 ? "text-ds-seal" : ""}`}>
-                <Timer className="h-8 w-8" aria-hidden="true" />
-                <span aria-live="off">{clock(secondsLeft ?? session.seconds_remaining)}</span>
-              </p>
-            </div>
-          )}
-
-          <div className="ds-section">
-            <p className="ds-eyebrow mb-2">Progress</p>
-            <p className="ds-body">
-              {userTurns} {userTurns === 1 ? "answer" : "answers"} · aim for {session.suggested_turns} or more
-            </p>
-            <div className="mt-2 h-2 rounded-full bg-ds-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-label="Answers given">
-              <div className="h-2 rounded-full bg-ds-ink" style={{ width: `${progressPct}%` }} />
-            </div>
-          </div>
-
-          {isStudent && (
-            <div className="ds-section">
-              <p className="ds-eyebrow mb-2">Coach</p>
-              <button
-                onClick={() => hint.mutate()}
-                disabled={waiting || finished || session.hints_used >= session.hint_limit}
-                className="ds-btn-secondary w-full"
-              >
-                <Lightbulb className="h-5 w-5" aria-hidden="true" />
-                Coach hint ({Math.max(0, session.hint_limit - session.hints_used)} left)
-              </button>
-              <p className="ds-meta mt-2">A hint points to a technique. It never gives the answer. Hints are in English.</p>
-            </div>
-          )}
-
-          <CaseFile file={sc.case_file} />
-
-          <div className="ds-section">
-            <p className="ds-eyebrow mb-2">Your goals</p>
-            <ul className="space-y-1 ds-body list-disc pl-5">
-              {sc.learning_goals.map((g) => (
-                <li key={g}>{g}</li>
-              ))}
-            </ul>
-          </div>
-
-          <p className="flex items-start gap-2 ds-meta">
-            <TriangleAlert className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{sc.review_status}. The AI plays this role from a file of invented facts and does not look up the law yet.</span>
-          </p>
-        </aside>
+        </div>
       </div>
     </AppShell>
   );
 }
 
-function CaseFile({ file }) {
-  const blocks = [
-    ["facts", "The case"],
-    ["evidence", "Evidence"],
-    ["documents", "Documents"],
-  ].filter(([k]) => file?.[k]?.length);
+// One lawyer's controls: the big push-to-talk button, the editable box and Send.
+function LawyerPanel({
+  panel, hotseat, urdu, support, speech, otherListening, draft, heard, onDraft, boxRef, busy, sending, speaking, aiName,
+  canObject, onBegin, onEnd, onSend, onObjection,
+}) {
+  const micOff = !support.recognition || busy || otherListening;
   return (
-    <>
-      {blocks.map(([k, title]) => (
-        <div key={k} className="ds-section">
-          <p className="ds-eyebrow mb-2">{title}</p>
-          <ul className="space-y-2 ds-body list-disc pl-5">
-            {file[k].map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
+    <div className={hotseat ? "rounded-ds border border-ds-rule p-4 bg-ds-sheet/60" : ""} data-panel={panel.who}>
+      {hotseat && (
+        <p className="ds-h4 mb-1">
+          {panel.title} <span className="ds-meta font-normal">{panel.sub}</span>
+        </p>
+      )}
+      <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          disabled={micOff}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            onBegin();
+          }}
+          onPointerUp={onEnd}
+          onPointerCancel={onEnd}
+          onKeyDown={(e) => {
+            if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+              e.preventDefault();
+              onBegin();
+            }
+          }}
+          onKeyUp={(e) => {
+            if (e.key === " " || e.key === "Enter") {
+              e.preventDefault();
+              onEnd();
+            }
+          }}
+          aria-pressed={speech.listening}
+          aria-label={`Hold to talk${hotseat ? ` as ${panel.title}` : ""} in ${urdu ? "Urdu" : "English"}`}
+          className={`relative ${hotseat ? "h-20 w-20" : "h-24 w-24"} rounded-full flex items-center justify-center text-white select-none touch-none
+            transition-colors focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ds-ink
+            disabled:bg-ds-disabled disabled:text-ds-text-2 disabled:cursor-not-allowed ${
+            speech.listening ? "bg-ds-seal" : "bg-ds-ink hover:bg-ds-ink-2"
+          }`}
+        >
+          {speech.listening && <span className="absolute inset-0 rounded-full border-4 border-ds-seal/40 animate-ping" aria-hidden="true" />}
+          {support.recognition ? <Mic className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" /> : <MicOff className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" />}
+        </button>
+        <p className="ds-meta text-center" role="status">
+          {!support.recognition
+            ? "Microphone not available"
+            : speech.listening
+              ? "Listening… let go when you finish"
+              : speaking
+                ? `${aiName} is speaking. Hold to talk and interrupt.`
+                : otherListening ? "The other lawyer is speaking" : `Hold to talk (${urdu ? "Urdu" : "English"}), or hold Space`}
+        </p>
+      </div>
+
+      <form
+        className="mt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSend();
+        }}
+      >
+        <label htmlFor={`typed-answer-${panel.who}`} className="ds-label">
+          {heard ? "What I heard: check it, edit it if needed, then press Send" : hotseat ? `${panel.title}: type, or use the microphone and check the words here` : "Your answer: type, or use the microphone and check the words here"}
+        </label>
+        <textarea
+          id={`typed-answer-${panel.who}`}
+          ref={boxRef}
+          value={draft}
+          onChange={(e) => onDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              onSend();
+            }
+          }}
+          rows={2}
+          maxLength={1500}
+          dir={urdu || isUrdu(draft) ? "rtl" : "ltr"}
+          lang={urdu ? "ur" : "en"}
+          placeholder={urdu ? "اپنا جواب یہاں لکھیں" : "Press Enter to send. Courtroom answers are short."}
+          disabled={busy}
+          className={`ds-input py-3 min-h-[72px] resize-y ${urdu || isUrdu(draft) ? "ds-urdu-input" : ""} ${heard ? "border-ds-seal" : ""}`}
+        />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onObjection}
+            disabled={busy || !canObject}
+            title={canObject ? "Object to what was just said, then give the ground" : "Objections are made before a judge: use a hearing scenario"}
+            className="ds-btn-secondary !min-h-[44px]"
+          >
+            <GavelIcon className="h-5 w-5" aria-hidden="true" /> Objection
+          </button>
+          <button type="submit" disabled={!draft.trim() || busy} className="ds-btn-primary">
+            {sending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
+            Send{hotseat ? ` as ${panel.title}` : ""}
+          </button>
         </div>
-      ))}
-    </>
+      </form>
+    </div>
   );
 }
 
-function TurnBubble({ turn, label }) {
+function TurnBubble({ turn, label, hotseat }) {
   const rtl = isUrdu(turn.text);
   if (turn.speaker === "coach") {
     return (
@@ -503,9 +722,16 @@ function TurnBubble({ turn, label }) {
     );
   }
   const mine = turn.speaker === "user";
+  const b = turn.participant === "b";
   return (
-    <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div className={`max-w-[88%] px-4 py-3 rounded-ds ${mine ? "bg-ds-ink text-white" : "bg-ds-paper border border-ds-rule text-ds-text"}`}>
+    // one lawyer: you on the right, the AI on the left; two lawyers: A on the left, B on the right, the judge in the middle
+    <div className={`flex ${mine ? (hotseat && !b ? "justify-start" : "justify-end") : hotseat ? "justify-center" : "justify-start"}`}>
+      <div
+        className={`max-w-[88%] px-4 py-2.5 rounded-ds ${
+          mine ? (b ? "bg-ds-seal text-white" : "bg-ds-ink text-white") : "bg-ds-paper border border-ds-rule text-ds-text"
+        }`}
+        data-speaker={turn.speaker === "ai" ? turn.persona : turn.participant || "user"}
+      >
         <p className={`ds-eyebrow ${mine ? "text-white/70" : ""}`}>{label}</p>
         <p
           className={`ds-body whitespace-pre-wrap ${rtl ? "ds-urdu" : ""}`}
