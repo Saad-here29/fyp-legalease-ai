@@ -37,6 +37,7 @@ SimDb = Annotated[Session, Depends(get_sim_db)]
 class StartSessionRequest(BaseModel):
     scenario_id: str = Field(min_length=1, max_length=80)
     language: Literal["en", "ur"] = "en"
+    hotseat: bool = False          # two real lawyers at one laptop (hearing scenarios only)
 
 
 class LanguageRequest(BaseModel):
@@ -47,6 +48,7 @@ class TurnRequest(BaseModel):
     # Longer text is refused by the service with a friendly message; this only
     # protects the server from a huge body.
     text: str = Field(max_length=20_000)
+    participant: Literal["a", "b"] | None = None        # two-lawyer mode: who is speaking
 
 
 @router.get("/scenarios", summary="Family-law scenario catalogue (FR-PS-01), filterable. Mock data: fact sheets never leave the server")
@@ -60,7 +62,7 @@ def list_scenarios(
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED, summary="Start a practice session")
 def start_session(payload: StartSessionRequest, user: SimUser, sim_db: SimDb):
-    return SimulatorService(sim_db, user).start_session(payload.scenario_id, payload.language)
+    return SimulatorService(sim_db, user).start_session(payload.scenario_id, payload.language, payload.hotseat)
 
 
 @router.get("/sessions", summary="My recent sessions")
@@ -80,7 +82,7 @@ def set_language(session_id: uuid.UUID, payload: LanguageRequest, user: SimUser,
 
 @router.post("/sessions/{session_id}/turns", summary="Send your answer; get the AI's reply (FR-PS-02)")
 def send_turn(session_id: uuid.UUID, payload: TurnRequest, user: SimUser, sim_db: SimDb):
-    return SimulatorService(sim_db, user).send_turn(str(session_id), payload.text)
+    return SimulatorService(sim_db, user).send_turn(str(session_id), payload.text, payload.participant)
 
 
 @router.post("/sessions/{session_id}/hint", summary="Coach hint (student mode only)")

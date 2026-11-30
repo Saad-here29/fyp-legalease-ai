@@ -89,6 +89,8 @@ def _load() -> dict[str, Any]:
             if bad:
                 raise ValueError(f"scenario {s['id']!r}: {block} is missing {bad}")
         _check_facts(s)
+        if s["mode"] == "oral_argument" and not s.get("opposing_role"):
+            raise ValueError(f"scenario {s['id']!r}: a hearing needs an opposing_role (for two-lawyer mode)")
         if not set(s["user_sees"]) <= set(NESTED["case_file"]):
             raise ValueError(f"scenario {s['id']!r}: user_sees must name case_file keys")
     return data
@@ -137,6 +139,9 @@ def public(s: dict[str, Any]) -> dict[str, Any]:
     papers yet)."""
     out = {k: s[k] for k in PUBLIC}
     out["topic_label"] = TOPIC_LABELS[s["topic"]]
+    out["hotseat_available"] = s["mode"] == "oral_argument"          # two lawyers at one laptop
+    if out["hotseat_available"]:
+        out["opposing_role"] = s["opposing_role"]
     out["mode_label"] = MODE_LABELS[s["mode"]]
     out["case_file"] = {k: s["case_file"][k] for k in s["user_sees"]}
     out["review_status"] = notice()

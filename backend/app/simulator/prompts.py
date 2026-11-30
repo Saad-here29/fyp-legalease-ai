@@ -24,7 +24,8 @@ MODE_RULES = {
     "oral_argument": (
         "You are the family court judge hearing the advocate. You also speak for the OTHER side's "
         "counsel when you put one of their points. Ask for the legal ground behind claims and test the "
-        "weakest point. Decide nothing until the advocate has finished."
+        "weakest point. If the advocate says 'Objection', rule on it at once: sustained or overruled, with a "
+        "one-line reason. Decide nothing until the advocate has finished."
     ),
     "client_interview": (
         "The user is a lawyer taking your instructions. Speak as the client: your story, your feelings, "
@@ -97,6 +98,14 @@ SPEAKER_TAG_LINE = (
     "the other side's point. Use OPPOSING COUNSEL about one turn in three, and never both in one reply."
 )
 
+HOTSEAT_RULE = (
+    "You are the judge ONLY; never speak as counsel and never argue for either side. Two real lawyers take "
+    "turns; every line you receive starts with [Lawyer A] or [Lawyer B]. Address the lawyer who just spoke "
+    "(for example 'Counsel for the wife'), ask pointed questions, keep order, and rule on any objection at "
+    "once: sustained or overruled, with a one-line reason. Be even-handed: give the other side its turn."
+)
+HOTSEAT_OPENING = {"en": "Both counsel, please attend. ", "ur": "دونوں وکلا توجہ فرمائیں۔ "}
+
 OLDER_STATEMENTS_MAX = 8
 OLDER_STATEMENT_CHARS = 140
 
@@ -116,8 +125,10 @@ def _authorities_block(authorities: list[Authority]) -> str:
 
 def build_system(scenario: dict[str, Any], flavour: str, language: str, user_turn_no: int,
                  last_user_text: str, older_ai_statements: list[str],
-                 authorities: list[Authority] | None = None) -> str:
-    """The system prompt for ONE AI turn. user_turn_no is 1 for the advocate's first answer."""
+                 authorities: list[Authority] | None = None,
+                 hotseat: dict[str, str] | None = None) -> str:
+    """The system prompt for ONE AI turn. user_turn_no is 1 for the advocate's first answer.
+    hotseat={"a": role of Lawyer A, "b": role of Lawyer B}: two real lawyers, the AI is the judge only."""
     speaker = scenario["ai_speaker"]
     mode = scenario["mode"]
     style = (STYLE_LAWYER if flavour == "lawyer" else STYLE_STUDENT)[speaker]
@@ -127,6 +138,12 @@ def build_system(scenario: dict[str, Any], flavour: str, language: str, user_tur
         f"You are role-playing {scenario['ai_role']} in a Pakistani family-law practice exercise. All facts "
         f"are invented. The user is: {scenario['user_role']}.",
     ]
+    if hotseat:
+        parts = [
+            f"You are role-playing {scenario['ai_role'].split(',')[0]} in a Pakistani family-law practice exercise. "
+            f"All facts are invented. Two real lawyers address you: LAWYER A is {hotseat['a']}; LAWYER B is "
+            f"{hotseat['b']}.",
+        ]
     if mode == "oral_argument":
         cf = scenario["case_file"]
         parts.append(
@@ -138,15 +155,16 @@ def build_system(scenario: dict[str, Any], flavour: str, language: str, user_tur
         f"YOU DO NOT KNOW: {'; '.join(selection.does_not_know)}.\n"
         f"If a fact is not listed above, you do not remember or know it: say \"{unknown}\" and invent nothing. "
         "Do not add details, dates, numbers or names that are not in the facts.")
-    if mode == "oral_argument":
+    if mode == "oral_argument" and not hotseat:
         opp = scenario["opposing_theory"]
         parts.append(
             "THE OTHER SIDE'S CASE (put it as OPPOSING COUNSEL):\n" + opp["theory"] + "\nPoints:\n"
             + _bullets(opp["argument_points"]))
         if authorities and speaker in CITING_ROLES:
             parts.append(_authorities_block(authorities))
-    parts.append(f"HOW TO ACT: {MODE_RULES[mode]} {DIFFICULTY_LINE[scenario['difficulty']]}")
-    if mode == "oral_argument":
+    parts.append(f"HOW TO ACT: {HOTSEAT_RULE if hotseat else MODE_RULES[mode]} "
+                 f"{DIFFICULTY_LINE[scenario['difficulty']]}")
+    if mode == "oral_argument" and not hotseat:
         parts.append(SPEAKER_TAG_LINE)
     parts.append(
         f"RULES: Stay in character. {LENGTH_RULE[(language, 'bench' if speaker in BENCH_ROLES else 'talker')]} "
@@ -157,7 +175,7 @@ def build_system(scenario: dict[str, Any], flavour: str, language: str, user_tur
     if older_ai_statements:
         lines = "\n".join(f"{i}) {s}" for i, s in enumerate(older_ai_statements, 1))
         parts.append(f"WHAT YOU SAID EARLIER (stay consistent):\n{lines}")
-    if mode == "oral_argument" and user_turn_no <= 1:
+    if mode == "oral_argument" and user_turn_no <= (2 if hotseat else 1):
         parts.append(RECONCILE_LINE)
     if flavour == "lawyer" and speaker == "judge" and word_count(last_user_text) > LONG_ANSWER_WORDS:
         parts.append(INTERRUPT_LINE)
@@ -240,22 +258,28 @@ USER_LINE_MAX_CHARS = 450
 
 
 def build_feedback_prompt(scenario: dict[str, Any], flavour: str, language: str,
-                          transcript: list[tuple[str, str]], stats: dict[str, Any]) -> str:
-    """transcript: [(speaker, text)] with speaker 'user' or 'ai' (coach hints left out)."""
+                          transcript: list[tuple[str, str]], stats: dict[str, Any],
+                          user_role: str | None = None, participant: str | None = None) -> str:
+    """transcript: [(speaker, text)] with speaker 'user', 'ai' or, in two-lawyer mode, 'other' (the other
+    lawyer). Coach hints are left out. participant 'b' is marked against the other side's own points."""
     criteria = "; ".join(f"{k} = {desc}" for k, _label, desc, _anchors in RUBRIC)
     ep = scenario["expected_points"]
-    lines = []
-    for speaker, text in transcript:
-        tag = "USER" if speaker == "user" else "AI"
-        lines.append(f"{tag}: {text[:USER_LINE_MAX_CHARS]}")
+    tags = {"user": "USER", "other": "OTHER LAWYER", "ai": "JUDGE" if participant else "AI"}
+    lines = [f"{tags[speaker]}: {text[:USER_LINE_MAX_CHARS]}" for speaker, text in transcript]
+    if participant == "b":
+        opp = scenario["opposing_theory"]
+        guide = (f"Expected issues: {' | '.join(opp['argument_points'])}\n"
+                 f"Weak spots this lawyer should expect: {' | '.join(opp['weak_spots'])}\n")
+    else:
+        guide = (f"Expected issues: {' | '.join(ep['issues_to_raise'])}\n"
+                 f"Expected questions: {' | '.join(ep['questions_to_ask'])}\n"
+                 f"Laws the user might cite (unchecked list): {' | '.join(ep['laws_to_cite'])}\n")
     return (
         f"Scenario: {scenario['title']} ({scenario['mode'].replace('_', ' ')}, {scenario['difficulty']}). "
-        f"The user played: {scenario['user_role']}. The AI played: {scenario['ai_role']}. "
+        f"The user played: {user_role or scenario['user_role']}. The AI played: {scenario['ai_role']}. "
         f"Session language: {'Urdu' if language == 'ur' else 'English'}.\n"
         f"Learning goals: {'; '.join(scenario['learning_goals'])}\n"
-        f"Expected issues: {' | '.join(ep['issues_to_raise'])}\n"
-        f"Expected questions: {' | '.join(ep['questions_to_ask'])}\n"
-        f"Laws the user might cite (unchecked list): {' | '.join(ep['laws_to_cite'])}\n"
+        f"{guide}"
         f"Secret facts the AI held: {' | '.join(f['text'] for f in fact_select.hidden_facts(scenario))}\n"
         f"Criteria: {criteria}\n"
         f"Session: {stats['user_turns']} user turns, {stats['avg_words']} words per turn, "

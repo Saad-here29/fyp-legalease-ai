@@ -174,8 +174,8 @@ class SimulatorService:
 
     @staticmethod
     def _turn_view(t: SimTurn) -> dict[str, Any]:
-        return {"idx": t.idx, "speaker": t.speaker, "persona": t.persona, "text": t.text,
-                "created_at": _iso(t.created_at)}
+        return {"idx": t.idx, "speaker": t.speaker, "persona": t.persona, "participant": t.participant,
+                "text": t.text, "created_at": _iso(t.created_at)}
 
     def _session_view(self, sess: SimSession, turns: list[SimTurn]) -> dict[str, Any]:
         scenario = catalogue.get(sess.scenario_id)
@@ -184,6 +184,8 @@ class SimulatorService:
             "status": sess.status,
             "flavour": sess.flavour,
             "language": sess.language,
+            "hotseat": sess.hotseat,
+            "participants": self._participants(scenario) if sess.hotseat else None,
             "scenario": catalogue.public(scenario),
             "started_at": _iso(sess.started_at),
             "ended_at": _iso(sess.ended_at),
@@ -196,9 +198,15 @@ class SimulatorService:
             "turns": [self._turn_view(t) for t in turns],
         }
 
+    @staticmethod
+    def _participants(scenario: dict[str, Any]) -> list[dict[str, str]]:
+        return [{"id": "a", "label": "Lawyer A", "role": scenario["user_role"]},
+                {"id": "b", "label": "Lawyer B", "role": scenario["opposing_role"]}]
+
     def _add_turn(self, sess: SimSession, idx: int, speaker: str, text: str,
-                  persona: str | None = None) -> SimTurn:
-        t = SimTurn(session_id=sess.id, idx=idx, speaker=speaker, text=text, persona=persona)
+                  persona: str | None = None, participant: str | None = None) -> SimTurn:
+        t = SimTurn(session_id=sess.id, idx=idx, speaker=speaker, text=text, persona=persona,
+                    participant=participant)
         self.db.add(t)
         return t
 
@@ -239,15 +247,19 @@ class SimulatorService:
 
     # ------------------------------------------------------------ sessions
 
-    def start_session(self, scenario_id: str, language: str = "en") -> dict[str, Any]:
+    def start_session(self, scenario_id: str, language: str = "en", hotseat: bool = False) -> dict[str, Any]:
         language = self._check_language(language)
         scenario = catalogue.get(scenario_id)
+        if hotseat and scenario["mode"] != "oral_argument":
+            raise ValidationFailed(message="Two-lawyer mode needs a hearing scenario.",
+                                   hint="Pick a scenario in the mode 'Oral argument before a judge'.")
         sess = SimSession(
             id=str(uuid.uuid4()),
             user_id=str(self.user.id),
             user_role=self.user.role.value,
             flavour=self.flavour,
             language=language,
+            hotseat=hotseat,
             scenario_id=scenario["id"],
             scenario_title=scenario["title"],
             topic=scenario["topic"],
@@ -259,7 +271,10 @@ class SimulatorService:
         self.db.flush()
         # The AI speaks first, with the scenario's own opening line: no model call yet.
         # In oral argument the judge opens with an attempt at reconciliation.
-        self._add_turn(sess, 0, "ai", catalogue.opening_line(scenario, language), scenario["ai_speaker"])
+        opening = catalogue.opening_line(scenario, language)
+        if hotseat:
+            opening = prompts.HOTSEAT_OPENING[language] + opening
+        self._add_turn(sess, 0, "ai", opening, scenario["ai_speaker"])
         self.db.commit()
         return self._session_view(sess, self._turns(sess.id))
 
@@ -281,15 +296,22 @@ class SimulatorService:
             .order_by(SimSession.started_at.desc()).limit(limit))
         return [{"id": s.id, "scenario_id": s.scenario_id, "title": s.scenario_title, "topic": s.topic,
                  "mode": s.mode, "difficulty": s.difficulty, "language": s.language, "status": s.status,
+                 "hotseat": s.hotseat,
                  "started_at": _iso(s.started_at), "user_turns": s.user_turns,
                  "overall": s.overall_score} for s in rows]
 
     # ------------------------------------------------------------ a turn
 
-    def _chat_messages(self, turns: list[SimTurn], new_user_text: str) -> list[dict]:
-        msgs = [{"role": "user" if t.speaker == "user" else "assistant", "content": t.text}
+    @staticmethod
+    def _chat_messages(turns: list[SimTurn], new_user_text: str, hotseat: bool = False,
+                       participant: str | None = None) -> list[dict]:
+        """History as model messages. In two-lawyer mode each lawyer's line starts with [Lawyer A] or [Lawyer B]."""
+        def said(text: str, who: str | None) -> str:
+            return f"[Lawyer {who.upper()}] {text}" if hotseat and who else text
+        msgs = [{"role": "user" if t.speaker == "user" else "assistant",
+                 "content": said(t.text, t.participant) if t.speaker == "user" else t.text}
                 for t in turns if t.speaker in ("user", "ai")]
-        msgs.append({"role": "user", "content": new_user_text})
+        msgs.append({"role": "user", "content": said(new_user_text, participant)})
         return msgs
 
     @staticmethod
@@ -297,10 +319,16 @@ class SimulatorService:
         older = [m["content"] for m in messages[:-window] if m["role"] == "assistant"]
         return [s[:prompts.OLDER_STATEMENT_CHARS] for s in older[-prompts.OLDER_STATEMENTS_MAX:]]
 
-    def send_turn(self, session_id: str, text: str) -> dict[str, Any]:
+    def send_turn(self, session_id: str, text: str, participant: str | None = None) -> dict[str, Any]:
         sess = self._owned_session(session_id)
         if sess.status != "active":
             raise SessionEnded()
+        if sess.hotseat:
+            if participant not in ("a", "b"):
+                raise ValidationFailed(message="Say which lawyer is speaking.",
+                                       hint="Use Lawyer A's or Lawyer B's button.")
+        else:
+            participant = None
         if self._seconds_left(sess) == 0:
             raise TimeLimitReached()
         if sess.user_turns >= settings.SIMULATOR_MAX_USER_TURNS:
@@ -310,23 +338,26 @@ class SimulatorService:
 
         scenario = catalogue.get(sess.scenario_id)
         turns = self._turns(sess.id)
-        messages = self._chat_messages(turns, answer)
+        messages = self._chat_messages(turns, answer, sess.hotseat, participant)
         window = settings.SIMULATOR_HISTORY_MESSAGES
+        roles = {p["id"]: p["role"] for p in self._participants(scenario)} if sess.hotseat else None
         system = prompts.build_system(
             scenario, sess.flavour, sess.language, sess.user_turns + 1, answer,
             self._older_ai_statements(messages, window),
             grounding.authorities_for(scenario, answer),          # the knowledge-base hook: empty today
+            hotseat=roles,
         )
         raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
-        speakers = (split_turns(raw, scenario["ai_speaker"]) if scenario["mode"] == "oral_argument"
-                    else [(scenario["ai_speaker"], raw)])
+        speakers = (split_turns(raw, scenario["ai_speaker"])
+                    if scenario["mode"] == "oral_argument" and not sess.hotseat
+                    else [(scenario["ai_speaker"], raw)])         # two-lawyer mode: the AI is the judge only
         replies = [(who, cap_reply(body, sess.language, who)) for who, body in speakers]
         replies = [(who, body) for who, body in replies if body]
         if not replies:
             raise SimulatorBusy(message="The reply came back empty.", hint="Send your answer again.")
 
         next_idx = (turns[-1].idx + 1) if turns else 0
-        user_turn = self._add_turn(sess, next_idx, "user", answer)
+        user_turn = self._add_turn(sess, next_idx, "user", answer, participant=participant)
         ai_turns = [self._add_turn(sess, next_idx + 1 + n, "ai", body, who) for n, (who, body) in enumerate(replies)]
         sess.user_turns += 1
         self.db.commit()
@@ -352,6 +383,9 @@ class SimulatorService:
 
     def hint(self, session_id: str) -> dict[str, Any]:
         sess = self._owned_session(session_id)
+        if sess.hotseat:
+            raise NotAuthorized("There is no coach in two-lawyer mode.",
+                                hint="Two real people take turns; the judge is the only AI.")
         if sess.flavour != "student":
             raise NotAuthorized("Coach hints are only in student mode.",
                                 hint="Lawyer mode is the realistic version, without hints.")
@@ -387,25 +421,21 @@ class SimulatorService:
         return self.report(session_id)
 
     def report(self, session_id: str) -> dict[str, Any]:
-        """The stored feedback; made now (one model call) if the session
-        ended without it, for instance because the service was busy."""
+        """The stored feedback; made now (one model call, or one per lawyer in two-lawyer mode) if the
+        session ended without it, for instance because the service was busy."""
         sess = self._owned_session(session_id)
         if sess.status == "active":
             raise SessionActive()
         turns = self._turns(sess.id)
-        if sess.feedback is None and sess.user_turns > 0:
-            self._generate_feedback(sess, turns)
+        if sess.user_turns > 0:
+            if sess.hotseat:
+                self._generate_hotseat_feedback(sess, turns)
+            elif sess.feedback is None:
+                self._generate_feedback(sess, turns)
         return self._report_view(sess, turns)
 
-    def _generate_feedback(self, sess: SimSession, turns: list[SimTurn]) -> None:
-        scenario = catalogue.get(sess.scenario_id)
-        transcript = [(t.speaker, t.text) for t in turns if t.speaker in ("user", "ai")]
-        user_texts = [t.text for t in turns if t.speaker == "user"]
-        ended = _aware(sess.ended_at) or utcnow()
-        duration = int((ended - _aware(sess.started_at)).total_seconds())
-        stats = scoring.session_stats(user_texts, sess.hints_used, duration, sess.time_limit_seconds)
-        prompt = prompts.build_feedback_prompt(scenario, sess.flavour, sess.language, transcript, stats)
-
+    def _score(self, prompt: str, user_texts: list[str], stats: dict[str, Any]) -> dict[str, Any]:
+        """One feedback call, checked by scoring.normalise. Raises SimulatorBusy or FeedbackInvalid."""
         ai = get_ai_client()
         if not getattr(ai, "enabled", True):
             raise SimulatorBusy(message="The AI service is not set up.",
@@ -419,31 +449,70 @@ class SimulatorService:
         except AIServiceUnavailable as e:
             logger.warning(f"Simulator feedback call failed: {e.message} ({e.hint})")
             raise SimulatorBusy() from e
-
         try:
             body = scoring.normalise(scoring.parse_json(raw), user_texts)
         except FeedbackInvalid:
             logger.warning(f"Simulator feedback could not be read: {raw[:200]!r}")
             raise
-        report = {**body, "stats": stats, "disclaimer": scoring.DISCLAIMER,
-                  "generated_by": "an AI language model (Groq), from a fixed rubric",
-                  "feedback_language": "English",
-                  "generated_at": _iso(utcnow())}
+        return {**body, "stats": stats, "disclaimer": scoring.DISCLAIMER,
+                "generated_by": "an AI language model (Groq), from a fixed rubric",
+                "feedback_language": "English", "generated_at": _iso(utcnow())}
+
+    def _duration(self, sess: SimSession) -> int:
+        ended = _aware(sess.ended_at) or utcnow()
+        return int((ended - _aware(sess.started_at)).total_seconds())
+
+    def _generate_feedback(self, sess: SimSession, turns: list[SimTurn]) -> None:
+        scenario = catalogue.get(sess.scenario_id)
+        transcript = [(t.speaker, t.text) for t in turns if t.speaker in ("user", "ai")]
+        user_texts = [t.text for t in turns if t.speaker == "user"]
+        stats = scoring.session_stats(user_texts, sess.hints_used, self._duration(sess), sess.time_limit_seconds)
+        prompt = prompts.build_feedback_prompt(scenario, sess.flavour, sess.language, transcript, stats)
+        report = self._score(prompt, user_texts, stats)
         sess.feedback = report
         sess.overall_score = report["overall"]
         sess.scores = {k: v["score"] for k, v in report["criteria"].items()}
         self.db.commit()
 
+    def _generate_hotseat_feedback(self, sess: SimSession, turns: list[SimTurn]) -> None:
+        """One feedback call per lawyer, each judging only that lawyer's own lines. A lawyer already
+        marked is not marked again, so a retry after a busy service redoes only what is missing."""
+        scenario = catalogue.get(sess.scenario_id)
+        done = dict((sess.feedback or {}).get("participants", {}))
+        roles = {p["id"]: p["role"] for p in self._participants(scenario)}
+        for who in ("a", "b"):
+            mine = [t.text for t in turns if t.speaker == "user" and t.participant == who]
+            if who in done or not mine:
+                continue
+            transcript = [(("user" if t.participant == who else "other") if t.speaker == "user" else "ai", t.text)
+                          for t in turns if t.speaker in ("user", "ai")]
+            stats = scoring.session_stats(mine, 0, self._duration(sess), sess.time_limit_seconds)
+            prompt = prompts.build_feedback_prompt(scenario, sess.flavour, sess.language, transcript, stats,
+                                                   user_role=roles[who], participant=who)
+            done[who] = self._score(prompt, mine, stats)
+            sess.feedback = {"hotseat": True, "participants": dict(done)}      # a new dict, so the change is saved
+            self.db.commit()
+        if sess.feedback is None and done:
+            sess.feedback = {"hotseat": True, "participants": dict(done)}
+            self.db.commit()
+
     def _report_view(self, sess: SimSession, turns: list[SimTurn]) -> dict[str, Any]:
         view = self._session_view(sess, turns)
         scenario = catalogue.get(sess.scenario_id)
+        reports = None
+        if sess.hotseat:
+            done = (sess.feedback or {}).get("participants", {})
+            reports = {who: done.get(who) for who in ("a", "b")}
+        has_feedback = any(reports.values()) if sess.hotseat else sess.feedback is not None
         return {
-            "session": {k: view[k] for k in ("id", "status", "flavour", "language", "started_at", "ended_at",
-                                              "user_turns", "hints_used", "time_limit_seconds")},
+            "session": {k: view[k] for k in ("id", "status", "flavour", "language", "hotseat", "started_at",
+                                              "ended_at", "user_turns", "hints_used", "time_limit_seconds")},
             "scenario": view["scenario"],
+            "participants": view["participants"],
             "expected": catalogue.reveal(scenario),      # the marker's guide, shown only after the session
-            "report": sess.feedback,
-            "note": None if sess.feedback else "No answers were given, so there is nothing to score.",
+            "report": None if sess.hotseat else sess.feedback,
+            "reports": reports,                          # two-lawyer mode: {"a": report, "b": report}
+            "note": None if has_feedback else "No answers were given, so there is nothing to score.",
             "disclaimer": scoring.DISCLAIMER,
             "transcript": [self._turn_view(t) for t in turns if t.speaker != "coach"],
         }
@@ -456,7 +525,8 @@ class SimulatorService:
                                 hint="Open your own progress page.")
         rows = self.db.scalars(
             select(SimSession).where(SimSession.user_id == str(self.user.id), SimSession.status == "ended",
-                                     SimSession.user_turns > 0).order_by(SimSession.ended_at))
+                                     SimSession.user_turns > 0, SimSession.hotseat.is_(False))
+            .order_by(SimSession.ended_at))
         sessions = []
         for s in rows:
             ended = _aware(s.ended_at)

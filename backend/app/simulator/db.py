@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import Boolean, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -34,9 +34,33 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 _ready = False
 
 
+def _add_missing_columns() -> None:
+    """create_all makes new tables but never changes an existing one, so a database made by an
+    earlier version would lack a column added later. Add any missing column (nullable, or with a
+    simple default) so an existing simulator.db keeps working. Nothing is dropped or rewritten."""
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in SimBase.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}"
+                if not col.nullable:
+                    default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                    if default is None:
+                        continue                     # cannot add a required column without a default
+                    value = int(default) if isinstance(col.type, Boolean) else repr(default)
+                    ddl += f" NOT NULL DEFAULT {value}"
+                conn.execute(text(ddl))
+
+
 def init_db() -> None:
     from app.simulator import models  # noqa: F401  (registers the tables)
     SimBase.metadata.create_all(bind=engine)
+    _add_missing_columns()
 
 
 def init_db_once() -> None:

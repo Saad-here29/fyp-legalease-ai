@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.simulator.db import SimBase
@@ -27,6 +27,8 @@ class SimSession(SimBase):
     topic: Mapped[str] = mapped_column(String(30), nullable=False)
     language: Mapped[str] = mapped_column(String(2), default="en", nullable=False)         # en | ur
     mode: Mapped[str] = mapped_column(String(30), nullable=False)
+    # Two real lawyers at one laptop (oral argument only): Lawyer A for the scenario's own side, Lawyer B for the other.
+    hotseat: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     difficulty: Mapped[str] = mapped_column(String(10), nullable=False)
     status: Mapped[str] = mapped_column(String(10), default="active", nullable=False)   # active | ended
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -46,6 +48,7 @@ class SimTurn(SimBase):
     session_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
     idx: Mapped[int] = mapped_column(Integer, nullable=False)
     speaker: Mapped[str] = mapped_column(String(10), nullable=False)        # user | ai | coach
+    participant: Mapped[str | None] = mapped_column(String(1), nullable=True)   # hot-seat: "a" or "b"
     persona: Mapped[str | None] = mapped_column(String(10), nullable=True)  # who the AI line is: judge | counsel | witness | client
     text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
