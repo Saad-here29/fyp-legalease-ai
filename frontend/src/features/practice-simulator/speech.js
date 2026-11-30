@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { stopAudio } from "./voiceplayer";
 
 // Voice for the Practice Simulator, using the browser's Web Speech API only:
 // SpeechRecognition for the microphone and speechSynthesis for the AI's voice.
@@ -42,10 +43,20 @@ export const recognitionErrorMessage = (code, language = "en") => {
   }
 };
 
+// Timings for listening, in milliseconds.
+export const LISTEN = {
+  settle: 450,        // after release: wait this long for the last words, then take what we have and stop at once
+  silenceAfterWords: 1500,
+  silenceNoWords: 8000,
+  maxListen: 30000,   // the microphone never listens longer than this
+};
+
 /**
- * Push-to-talk recognition. start() on press, stop() on release; onResult(text)
- * gets the whole utterance once the browser has finished. The page puts it in an
- * editable box: nothing is sent until the user presses Send.
+ * Push-to-talk recognition. start() on press, stop() on release (or the "Done speaking" button).
+ * Interim words are shown while talking. On release the recognition is aborted at once (after a short
+ * settle time for the last words) and the words go to the editable box: no waiting for the browser's own
+ * end-of-speech, which can take a minute. It also stops by itself after 1.5 s of silence following words,
+ * 8 s with no words, and 30 s in all. Nothing is sent until the user presses Send.
  */
 export function useSpeechRecognition({ onResult, language = "en" }) {
   const [supported] = useState(() => Boolean(getRecognition()));
@@ -55,6 +66,7 @@ export function useSpeechRecognition({ onResult, language = "en" }) {
   const recRef = useRef(null);
   const finalRef = useRef("");
   const interimRef = useRef("");
+  const timers = useRef({ silence: null, max: null, settle: null });
   const onResultRef = useRef(onResult);
   const langRef = useRef(language);
 
@@ -62,6 +74,58 @@ export function useSpeechRecognition({ onResult, language = "en" }) {
     onResultRef.current = onResult;
     langRef.current = language;
   }, [onResult, language]);
+
+  const clearTimers = () => {
+    clearTimeout(timers.current.silence);
+    clearTimeout(timers.current.max);
+    clearTimeout(timers.current.settle);
+  };
+
+  // Hand over the words and shut the recogniser down for good.
+  const deliver = useCallback(() => {
+    const rec = recRef.current;
+    if (!rec) return;
+    recRef.current = null;
+    clearTimers();
+    const text = `${finalRef.current}${interimRef.current}`.replace(/\s+/g, " ").trim();
+    finalRef.current = "";
+    interimRef.current = "";
+    rec.onresult = null;
+    rec.onend = null;
+    rec.onerror = null;
+    try {
+      rec.abort();
+    } catch {
+      /* already stopped */
+    }
+    setListening(false);
+    setInterim("");
+    if (text) onResultRef.current?.(text);
+    else setError(recognitionErrorMessage("no-speech", langRef.current));
+  }, []);
+
+  const stop = useCallback(() => {
+    const rec = recRef.current;
+    if (!rec || timers.current.settle) return;           // not listening, or already stopping
+    setListening(false);
+    clearTimeout(timers.current.silence);
+    clearTimeout(timers.current.max);
+    try {
+      rec.stop();                       // asks for the last words ...
+    } catch {
+      /* ignore */
+    }
+    clearTimeout(timers.current.settle);
+    timers.current.settle = setTimeout(deliver, LISTEN.settle);   // ... but never waits longer than this
+  }, [deliver]);
+
+  const armSilence = useCallback(
+    (ms) => {
+      clearTimeout(timers.current.silence);
+      timers.current.silence = setTimeout(stop, ms);
+    },
+    [stop]
+  );
 
   const start = useCallback(() => {
     const SR = getRecognition();
@@ -86,35 +150,33 @@ export function useSpeechRecognition({ onResult, language = "en" }) {
       finalRef.current = fin;
       interimRef.current = tmp;
       setInterim(`${fin}${tmp}`.trim());
+      if (timers.current.settle) return;                  // already stopping: do not wait for more
+      armSilence(LISTEN.silenceAfterWords);
     };
     rec.onerror = (event) => {
-      if (event.error !== "aborted") setError(recognitionErrorMessage(event.error, langRef.current));
+      if (event.error === "aborted") return;
+      if (event.error === "no-speech") return;            // handled by deliver(): "I did not hear anything"
+      setError(recognitionErrorMessage(event.error, langRef.current));
     };
-    rec.onend = () => {
-      recRef.current = null;
-      setListening(false);
-      const text = `${finalRef.current}${interimRef.current}`.replace(/\s+/g, " ").trim();
-      finalRef.current = "";
-      interimRef.current = "";
-      setInterim("");
-      if (text) onResultRef.current?.(text);
-    };
+    rec.onend = deliver;                                   // the browser ended it by itself
     try {
       rec.start();
       recRef.current = rec;
       setListening(true);
+      clearTimers();
+      timers.current.settle = null;
+      armSilence(LISTEN.silenceNoWords);
+      timers.current.max = setTimeout(stop, LISTEN.maxListen);
     } catch {
       setError(recognitionErrorMessage("audio-capture", langRef.current));
     }
-  }, []);
-
-  const stop = useCallback(() => {
-    recRef.current?.stop();
-  }, []);
+  }, [armSilence, deliver, stop]);
 
   useEffect(
     () => () => {
+      clearTimers();
       const rec = recRef.current;
+      recRef.current = null;
       if (rec) {
         rec.onend = null;
         rec.abort();
@@ -193,6 +255,7 @@ export function speak(text, role, { language = "en", onEnd } = {}) {
 }
 
 export function stopSpeaking() {
+  stopAudio();
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 

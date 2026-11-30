@@ -10,6 +10,7 @@ import AppShell from "@/components/layout/AppShell";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
 import { LANGUAGE_LABEL, SPEAKER_LABEL, clock, isUrdu } from "./meta";
+import { playLine } from "./voiceplayer";
 import { hasVoiceFor, onVoicesChanged, speak, stopSpeaking, useSpeechRecognition, voiceSupport } from "./speech";
 import CourtroomScene from "./courtroom/CourtroomScene";
 import { seatForPersona } from "./courtroom/seats";
@@ -29,6 +30,10 @@ const READER_TIME_UP = { en: "Time is up.", ur: "وقت ختم ہو گیا ہے�
 // A client interview is held in chambers: no court reader, no "all rise", no gavel.
 const CHAMBERS = { en: "Interview in chambers. Your client is waiting.", ur: "چیمبر میں ملاقات۔ آپ کا موکل انتظار کر رہا ہے۔" };
 const OBJECTION = { en: "Objection, My Lady. ", ur: "اعتراض جناب عالی۔ " };
+// Server voices need a gender per role: the scenario says it for the person the AI plays; the court's own
+// officers have fixed voices (the hearing redesign sets these per case).
+const genderFor = (persona, aiGender) =>
+  persona === "judge" ? "f" : persona === "reader" ? "f" : persona === "counsel" ? "m" : aiGender === "f" ? "f" : "m";
 const FLAG = { sound: "legalease.sim.sound", projector: "legalease.sim.projector" };
 
 const readFlag = (key, fallback) => {
@@ -63,6 +68,7 @@ export default function SessionPage() {
   const [soundOn, setSoundOn] = useState(() => readFlag(FLAG.sound, true));
   const [projector, setProjector] = useState(() => readFlag(FLAG.projector, false));
   const [speaking, setSpeaking] = useState(false);
+  const [ttsNotice, setTtsNotice] = useState("");                // plain message when the server voice failed
   const [stage, setStage] = useState(null);                     // { seat, label, text }: who speaks now
   const [gavelKey, setGavelKey] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(null);
@@ -124,10 +130,34 @@ export default function SessionPage() {
           clearTimeout(stageTimer.current);
           step(n + 1);
         };
-        const spoke = voiceOn && support.synthesis && it.voice ? speak(it.text, it.voice, { language, onEnd: next }) : false;
-        setSpeaking(spoke);
-        // With no voice (or if the browser never reports the end) the line stays on screen for a while.
-        stageTimer.current = setTimeout(next, spoke ? 20000 : Math.max(1800, 45 * it.text.length));
+        const dwell = Math.max(1800, 45 * it.text.length);
+        if (!(voiceOn && it.voice)) {
+          setSpeaking(false);
+          stageTimer.current = setTimeout(next, dwell);
+          return;
+        }
+        // The server voice first: the seat stays lit for the length of the audio. The browser voice is a fallback only.
+        setSpeaking(false);
+        stageTimer.current = setTimeout(() => !moved && setSpeaking(false), 0);
+        playLine(
+          { text: it.text, language, role: it.voice, gender: it.gender || "m" },
+          { onStart: () => token === queueToken.current && setSpeaking(true) }
+        ).then((res) => {
+          if (token !== queueToken.current || moved) return;
+          if (res.ok) {
+            setTtsNotice("");
+            setSpeaking(false);
+            if (res.reason === "ended") next();
+            return;
+          }
+          const why = res.reason === "blocked"
+            ? "The browser blocked sound until you click on the page. Press Begin or any button, then continue."
+            : "The server voice could not be reached.";
+          const spoke = support.synthesis && speak(it.text, it.voice, { language, onEnd: next });
+          setTtsNotice(spoke ? `${why} Using the browser's own voice instead.` : `${why} Read the text on screen.`);
+          setSpeaking(Boolean(spoke));
+          stageTimer.current = setTimeout(next, spoke ? 20000 : dwell);
+        });
       };
       step(0);
     },
@@ -141,9 +171,10 @@ export default function SessionPage() {
         .map((t) => {
           const persona = t.persona || speaker;
           return { seat: seatForPersona(persona), label: SPEAKER_LABEL[persona], text: t.text, voice: persona,
+            gender: genderFor(persona, session?.scenario.ai_gender),
             gavel: persona === "judge" && isOrder(t.text) };
         }),
-    [speaker]
+    [speaker, session]
   );
 
   // ---- the model calls
@@ -286,7 +317,7 @@ export default function SessionPage() {
     if (secondsLeft === 0 && session?.status === "active") {
       const chambers = session.scenario.mode === "client_interview";
       announce([{ seat: chambers ? null : "reader", label: chambers ? "Chambers" : "Court reader",
-        text: READER_TIME_UP[language], voice: chambers ? null : "reader", gavel: !chambers }]);
+        text: READER_TIME_UP[language], voice: chambers ? null : "reader", gender: "f", gavel: !chambers }]);
       endSession();
     }
   }, [secondsLeft, session, endSession, announce, language]);
@@ -299,7 +330,7 @@ export default function SessionPage() {
       announce([
         chambers
           ? { seat: null, label: "Chambers", text: CHAMBERS[language], voice: null, gavel: false }
-          : { seat: "reader", label: "Court reader", text: READER[language](session.scenario.title), voice: "reader", gavel: true },
+          : { seat: "reader", label: "Court reader", text: READER[language](session.scenario.title), voice: "reader", gender: "f", gavel: true },
         ...linesFor(session.turns),
       ]);
     }
@@ -494,7 +525,13 @@ export default function SessionPage() {
                   <button onClick={() => { speechA.clearError(); speechB.clearError(); }} className="ds-link shrink-0">Dismiss</button>
                 </p>
               )}
-              {urduVoiceMissing && (
+              {ttsNotice && (
+                <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+                  <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{ttsNotice}</span>
+                </p>
+              )}
+              {urduVoiceMissing && ttsNotice && (
                 <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
                   <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
                   <span>
@@ -667,6 +704,16 @@ function LawyerPanel({
                 ? `${aiName} is speaking. Hold to talk and interrupt.`
                 : otherListening ? "The other lawyer is speaking" : `Hold to talk (${urdu ? "Urdu" : "English"}), or hold Space`}
         </p>
+        {speech.listening && (
+          <>
+            <p className="ds-body text-center max-w-prose" dir={urdu ? "rtl" : "ltr"} lang={urdu ? "ur" : "en"} data-testid="interim">
+              {speech.interim || "…"}
+            </p>
+            <button type="button" onClick={onEnd} className="ds-btn-secondary !min-h-[40px] !px-4">
+              Done speaking
+            </button>
+          </>
+        )}
       </div>
 
       <form
