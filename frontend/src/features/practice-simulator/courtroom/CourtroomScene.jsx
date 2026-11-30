@@ -5,13 +5,14 @@ import { buildSeats } from "./seats";
 import "../urdu.css";
 import "./courtroom.css";
 
-// The courtroom: the judge on a raised bench with the court reader beside it, the user's
-// counsel table (with their client) on the left, the other side's table on the right and the
-// witness box in the middle. Whoever speaks is lit with a sound wave, and what they say is
-// shown as a subtitle (right to left, in Nastaliq, when it is Urdu).
+// Two rooms. A HEARING is the courtroom: the judge on a raised bench with the court reader beside
+// it, the user's counsel table (with their client) on the left, the other side's table on the right,
+// the witness box in the middle. A CLIENT INTERVIEW is in chambers: you and the client at one table,
+// no bench, no opposing counsel, no gavel. In both, whoever speaks is lit with a sound wave and what
+// they say is a subtitle (right to left, in Nastaliq, when it is Urdu).
 //
-// `stage` says who is speaking now: { seat, label, text }. `thinkingSeat` is the seat that is
-// about to answer. Seats: judge, reader, userCounsel, userClient, opposing, opposingClient, witness.
+// `stage` says who is speaking now: { seat, label, text }. `thinkingSeat` is the seat about to answer.
+// Seats: judge, reader, userCounsel, userClient, opposing, opposingClient, witness.
 
 function Gavel({ strike }) {
   return (
@@ -29,6 +30,7 @@ function Seat({ id, spec, stage, thinkingSeat, children }) {
     "court-seat",
     id === "judge" ? "is-judge" : "",
     spec.small ? "is-small" : "",
+    spec.large ? "is-large" : "",
     spec.dim ? "is-dim" : "",
     spec.empty ? "is-empty" : "",
     active ? "is-active" : "",
@@ -47,18 +49,12 @@ function Seat({ id, spec, stage, thinkingSeat, children }) {
   );
 }
 
-export default function CourtroomScene({
-  scenario, hotseat, participants, stage, thinkingSeat, gavelKey, clock, fullscreen, onFullscreen, idleText, rootRef,
-}) {
-  const seats = buildSeats(scenario, hotseat, participants);
-  const female = scenario.ai_gender === "f";
-  const oppFemale = scenario.opposing_gender === "f";
-  const rtl = isUrdu(stage?.text);
-  const hearingLabel = scenario.mode === "client_interview" ? "Interview in chambers" : "Family court";
-
+// The strip above the room: its name on the left, the clock and full screen on the right. It is part of
+// the layout (not laid over the picture), so it can never overlap the bench or a seat.
+function Head({ label, clock, fullscreen, onFullscreen }) {
   return (
-    <div ref={rootRef} className="court-scene" role="group" aria-label="The courtroom">
-      <span className="court-label">{hearingLabel}</span>
+    <div className="court-head">
+      <span className="court-label">{label}</span>
       <div className="court-toolbar">
         {clock && <span className={`court-chip ${clock.warn ? "is-warn" : ""}`}>{clock.label}: {clock.value}</span>}
         <span className="court-chip">
@@ -68,7 +64,59 @@ export default function CourtroomScene({
           </button>
         </span>
       </div>
+    </div>
+  );
+}
 
+function Subtitle({ stage, idleText }) {
+  const rtl = isUrdu(stage?.text);
+  return (
+    <div className="court-subtitle" aria-live="polite">
+      {stage?.text ? (
+        <>
+          <span className="court-who">{stage.label}</span>
+          <span className={rtl ? "ds-urdu" : ""} dir={rtl ? "rtl" : undefined} lang={rtl ? "ur" : undefined}>{stage.text}</span>
+        </>
+      ) : (
+        <span className="court-idle">{idleText}</span>
+      )}
+    </div>
+  );
+}
+
+export default function CourtroomScene({
+  scenario, hotseat, participants, stage, thinkingSeat, gavelKey, clock, fullscreen, onFullscreen, idleText, rootRef,
+}) {
+  const seats = buildSeats(scenario, hotseat, participants);
+  const female = scenario.ai_gender === "f";
+  const oppFemale = scenario.opposing_gender === "f";
+  const head = { clock, fullscreen, onFullscreen };
+
+  if (scenario.mode === "client_interview") {
+    // Chambers: a desk, you on one side and the client on the other. Nobody else is in the room.
+    return (
+      <div ref={rootRef} className="court-scene is-chambers" role="group" aria-label="Chambers">
+        <Head label="Interview in chambers" {...head} />
+        <div className="court-chambers">
+          <span className="court-window" aria-hidden="true" />
+          <span className="court-shelf" aria-hidden="true" />
+          <div className="court-desk">
+            <Seat id="userCounsel" spec={{ ...seats.userCounsel, large: true }} stage={stage} thinkingSeat={thinkingSeat}>
+              {(on) => <CounselAvatar speaking={on} side="ours" tone="a" label="You, the lawyer" />}
+            </Seat>
+            <Seat id="userClient" spec={{ ...seats.userClient, small: false, large: true }} stage={stage} thinkingSeat={thinkingSeat}>
+              {(on) => <ClientAvatar speaking={on} tone="b" dupatta={scenario.ai_gender !== "m"} label="Client" />}
+            </Seat>
+          </div>
+        </div>
+        <Subtitle stage={stage} idleText={idleText} />
+      </div>
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="court-scene" role="group" aria-label="The courtroom">
+      <Head label="Family court" {...head} />
       <div className="court-grid">
         <div className="court-bench">
           <Seat id="judge" spec={seats.judge} stage={stage} thinkingSeat={thinkingSeat}>
@@ -85,7 +133,7 @@ export default function CourtroomScene({
             {(on) => <CounselAvatar speaking={on} side="ours" tone="a" label="Your counsel" />}
           </Seat>
           <Seat id="userClient" spec={seats.userClient} stage={stage} thinkingSeat={thinkingSeat}>
-            {(on) => <ClientAvatar speaking={on} tone="b" dupatta={scenario.ai_gender !== "m" || scenario.mode !== "client_interview"} />}
+            {(on) => <ClientAvatar speaking={on} tone="b" dupatta label="Your client" />}
           </Seat>
         </div>
 
@@ -104,17 +152,7 @@ export default function CourtroomScene({
           </Seat>
         </div>
       </div>
-
-      <div className="court-subtitle" aria-live="polite">
-        {stage?.text ? (
-          <>
-            <span className="court-who">{stage.label}</span>
-            <span className={rtl ? "ds-urdu" : ""} dir={rtl ? "rtl" : undefined} lang={rtl ? "ur" : undefined}>{stage.text}</span>
-          </>
-        ) : (
-          <span className="court-idle">{idleText}</span>
-        )}
-      </div>
+      <Subtitle stage={stage} idleText={idleText} />
     </div>
   );
 }

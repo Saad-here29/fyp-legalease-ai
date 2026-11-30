@@ -26,6 +26,8 @@ const READER = {
   ur: () => "سب کھڑے ہو جائیں۔ عدالت کی کارروائی شروع ہوتی ہے۔",
 };
 const READER_TIME_UP = { en: "Time is up.", ur: "وقت ختم ہو گیا ہے۔" };
+// A client interview is held in chambers: no court reader, no "all rise", no gavel.
+const CHAMBERS = { en: "Interview in chambers. Your client is waiting.", ur: "چیمبر میں ملاقات۔ آپ کا موکل انتظار کر رہا ہے۔" };
 const OBJECTION = { en: "Objection, My Lady. ", ur: "اعتراض جناب عالی۔ " };
 const FLAG = { sound: "legalease.sim.sound", projector: "legalease.sim.projector" };
 
@@ -282,17 +284,22 @@ export default function SessionPage() {
 
   useEffect(() => {
     if (secondsLeft === 0 && session?.status === "active") {
-      announce([{ seat: "reader", label: "Court reader", text: READER_TIME_UP[language], voice: "reader", gavel: true }]);
+      const chambers = session.scenario.mode === "client_interview";
+      announce([{ seat: chambers ? null : "reader", label: chambers ? "Chambers" : "Court reader",
+        text: READER_TIME_UP[language], voice: chambers ? null : "reader", gavel: !chambers }]);
       endSession();
     }
-  }, [secondsLeft, session?.status, endSession, announce, language]);
+  }, [secondsLeft, session, endSession, announce, language]);
 
   // The court opens: the reader calls the court to order (one tap of the gavel), then the opening line.
   useEffect(() => {
     if (session && !openingSpoken.current && session.turns.length === 1) {
       openingSpoken.current = true;
+      const chambers = session.scenario.mode === "client_interview";
       announce([
-        { seat: "reader", label: "Court reader", text: READER[language](session.scenario.title), voice: "reader", gavel: true },
+        chambers
+          ? { seat: null, label: "Chambers", text: CHAMBERS[language], voice: null, gavel: false }
+          : { seat: "reader", label: "Court reader", text: READER[language](session.scenario.title), voice: "reader", gavel: true },
         ...linesFor(session.turns),
       ]);
     }
@@ -594,7 +601,7 @@ export default function SessionPage() {
 
               <p className="flex items-start gap-2 ds-meta">
                 <TriangleAlert className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
-                <span>{sc.review_status}. The AI plays from a file of invented facts and does not look up the law yet. The court reader is a scripted announcer, not the AI.</span>
+                <span>{sc.review_status}. The AI plays from a file of invented facts and does not look up the law yet.{sc.mode !== "client_interview" && " The court reader is a scripted announcer, not the AI."}</span>
               </p>
             </aside>
           </div>
