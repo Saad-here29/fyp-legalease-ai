@@ -18,6 +18,7 @@ from app.models.enums import UserRole
 from app.models.user import User
 from app.simulator import (  # noqa: F401  (models registers the tables)
     catalogue,
+    facts,
     grounding,
     models,
     prompts,
@@ -26,7 +27,18 @@ from app.simulator import (  # noqa: F401  (models registers the tables)
 from app.simulator.db import SimBase, get_sim_db
 from app.simulator.errors import FeedbackInvalid
 from app.simulator.models import SimSession, utcnow
-from app.simulator.service import HINT_LIMIT, SimulatorService, cap_reply, split_speaker
+from app.simulator.service import (
+    HINT_LIMIT,
+    SimulatorService,
+    cap_reply,
+    split_speaker,
+    split_turns,
+)
+
+
+def hidden_texts(scenario):
+    return [f["text"] for f in facts.hidden_facts(scenario)]
+
 
 SCENARIO = "fam-custody-xexam"          # a cross-examination of a witness
 JUDGE_SCENARIO = "fam-custody-argument"  # a judge who also speaks for the other side
@@ -153,7 +165,13 @@ def test_every_scenario_has_the_structure_for_a_grounded_version():
         assert all(s[k] for k in catalogue.REQUIRED), s["id"]
         for block, keys in catalogue.NESTED.items():
             assert all(s[block][k] for k in keys), (s["id"], block)
-        assert len(s["fact_sheet"]["hidden"]) >= 3 and s["retrieval_hints"] and s["opening_line_ur"]
+        sheet = s["fact_sheet"]
+        assert [f["id"] for f in sheet["facts"]] == list(range(1, len(sheet["facts"]) + 1))     # numbered facts
+        assert any(f["visibility"] == "public" for f in sheet["facts"]) and len(hidden_texts(s)) >= 3
+        assert len(sheet["does_not_know"]) >= 3
+        for f in facts.hidden_facts(s):
+            assert f["triggers"]["en"] and f["triggers"]["ur"], (s["id"], f["id"])
+        assert s["retrieval_hints"] and s["opening_line_ur"]
         assert catalogue.public(s)["review_status"] == "mock data, to be reviewed by a lawyer"
 
 
@@ -194,7 +212,8 @@ def test_unknown_scenario_is_404(api):
 def test_system_prompts_stay_small_enough_for_the_groq_minute():
     """A turn's prompt must stay near 500 tokens. This only guards against bloat, in words."""
     for s in catalogue.all_scenarios():
-        system = prompts.build_system(s, "lawyer", "en", 1, "x", [])
+        every_trigger = " ".join(w for f in facts.hidden_facts(s) for w in f["triggers"]["en"])
+        system = prompts.build_system(s, "lawyer", "en", 1, every_trigger, [])      # worst case: 2 hidden facts shown
         assert len(system.split()) < 560, (s["id"], len(system.split()))
 
 
@@ -215,7 +234,7 @@ def test_scenario_route_hides_secrets_and_filters(api):
     assert body["total"] == len(catalogue.all_scenarios()) and body["flavour"] == "student"
     raw = r.text
     for s in catalogue.all_scenarios():
-        for secret in (s["fact_sheet"]["hidden"] + s["opposing_theory"]["argument_points"]
+        for secret in (hidden_texts(s) + s["opposing_theory"]["argument_points"]
                        + s["expected_points"]["questions_to_ask"]):
             assert secret not in raw
     r = client.get("/api/v1/simulator/scenarios?topic=talaq&difficulty=medium", headers=_hdr(u["lawyer"]))
@@ -260,7 +279,7 @@ def test_turn_saves_both_sides_and_calls_the_model_once(api, fake_ai):
     call = fake_ai.chat_calls[0]
     assert call["history"][-1] == {"role": "user", "content": "Where were you standing?"}
     assert call["reasoning_effort"] == "low" and call["max_tokens"] <= 600
-    assert "Shaheen Bibi" in call["system"] and "YOUR FACT SHEET" in call["system"]
+    assert "Shaheen Bibi" in call["system"] and "FACTS IN FRONT OF YOU" in call["system"]
     assert "I don't remember" in call["system"] and body["ai_turn"]["persona"] == "witness"
     again = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
     assert [t["speaker"] for t in again["turns"]] == ["ai", "user", "ai"]
@@ -550,7 +569,7 @@ def test_cap_reply_keeps_three_short_sentences_without_labels_or_actions():
     assert cap_reply("**Witness:** *shifts* I was asleep, sir.") == "I was asleep, sir."
     assert cap_reply('"I saw him."') == "I saw him."
     long = " ".join(f"word{i}" for i in range(200)) + "."
-    assert len(cap_reply(long).split()) <= 71 and cap_reply(long).endswith("...")
+    assert cap_reply(long) == long and "..." not in cap_reply(long)        # never cut in the middle of a sentence
     assert cap_reply("") == "" and cap_reply("  *sighs*  ") == ""
 
 
@@ -564,9 +583,11 @@ def test_older_statements_are_only_what_fell_out_of_the_window():
 def test_system_prompt_carries_the_scenario_but_not_the_users_words():
     s = catalogue.get(SCENARIO)
     system = prompts.build_system(s, "student", "en", 1, "SECRET-USER-PHRASE", [])
-    assert s["ai_role"] in system and all(h in system for h in s["fact_sheet"]["hidden"])
+    assert s["ai_role"] in system and all(f["text"] in system for f in s["fact_sheet"]["facts"]
+                                          if f["visibility"] == "public")
+    assert not any(h in system for h in hidden_texts(s))               # nothing hidden without a trigger
     assert "SECRET-USER-PHRASE" not in system
-    assert "never invent a fact" in system and "at most 60 words" in system
+    assert "invent nothing" in system and "at most 60 words" in system
 
 
 # ------------------------------------------------------------------ the family-court judge
@@ -603,7 +624,7 @@ def test_in_oral_argument_the_judge_also_speaks_for_the_other_side(api, fake_ai)
 def test_split_speaker_tags():
     assert split_speaker("JUDGE: Go on.", "judge") == ("judge", "Go on.")
     assert split_speaker("**Opposing Counsel:** No, my lady.", "judge") == ("counsel", "No, my lady.")
-    assert split_speaker("[JUDGE] Proceed.", "judge") == ("judge", "Proceed.")
+    assert split_speaker("[JUDGE]: Proceed.", "judge") == ("judge", "Proceed.")
     assert split_speaker("Just text.", "judge") == ("judge", "Just text.")
 
 
@@ -611,7 +632,7 @@ def test_the_fact_sheet_rule_names_what_to_say_when_it_does_not_cover_a_question
     w = prompts.build_system(catalogue.get(SCENARIO), "student", "en", 2, "q", [])
     j = prompts.build_system(catalogue.get(JUDGE_SCENARIO), "student", "en", 2, "q", [])
     c = prompts.build_system(catalogue.get(INTERVIEW), "student", "ur", 2, "q", [])
-    assert "I don't remember." in w and "Answer ONLY from it" in w
+    assert "I don't remember." in w and "the only facts you have" in w and "YOU DO NOT KNOW" in w
     assert "That is not in the file before me." in j
     assert "مجھے یاد نہیں۔" in c                                          # the same rule, in Urdu
 
@@ -692,9 +713,165 @@ def test_urdu_replies_are_capped_at_two_sentences_with_the_urdu_full_stop():
     assert cap_reply("One. Two. Three. Four.", "en") == "One. Two. Three."
     assert "FIR" in cap_reply("میں نے FIR درج کرائی۔", "ur")                # English terms stay as they are
     long = " ".join(["لفظ"] * 100) + "۔"
-    assert len(cap_reply(long, "ur").split()) <= 41
+    assert cap_reply(long, "ur") == long                                     # one long sentence is kept whole
 
 
 def test_older_statements_helper_is_a_static_method():
     msgs = [{"role": "assistant" if i % 2 == 0 else "user", "content": f"m{i}"} for i in range(20)]
     assert SimulatorService._older_ai_statements(msgs, 8) == ["m0", "m2", "m4", "m6", "m8", "m10"]
+
+
+# ------------------------------------------------------------------ one speaker per bubble
+
+TAGGED_REPLIES = [
+    "Noted. Please produce the reports.Opposing Counsel: The father says a boy needs him. Please explain.",
+    "Noted. Please produce the reports. Opposing Counsel: The father says a boy needs him.",
+    "Noted.\nOPPOSING COUNSEL: The father says a boy needs him.",
+    "JUDGE: Go on. **Opposing Counsel:** The father disagrees. JUDGE: Answer that.",
+    "Opposing counsel: My Lady, the mother remarried. Judge: Counsel, your response?",
+]
+
+
+@pytest.mark.parametrize("raw", TAGGED_REPLIES)
+def test_an_inner_speaker_tag_splits_the_reply_and_no_piece_holds_two_speakers(raw):
+    pieces = split_turns(raw, "judge")
+    assert len(pieces) >= 2
+    for who, text in pieces:
+        assert who in ("judge", "counsel") and text
+        assert split_turns(text, who) == [(who, text)]                     # no tag is left inside a piece
+        assert "counsel:" not in text.lower() and "judge:" not in text.lower() and "**" not in text
+    assert [w for w, _ in pieces] == [w for n, (w, _) in enumerate(pieces) if n == 0 or w != pieces[n - 1][0]]
+
+
+def test_split_turns_details():
+    assert split_turns("Noted. Please produce the reports.Opposing Counsel: The father says a boy needs him.", "judge") == [
+        ("judge", "Noted. Please produce the reports."), ("counsel", "The father says a boy needs him.")]
+    assert split_turns("JUDGE: One. JUDGE: Two.", "judge") == [("judge", "One. Two.")]        # same speaker: joined
+    assert split_turns("Opposing counsel: Hello.", "judge") == [("counsel", "Hello.")]       # a leading tag sets the speaker
+    assert split_turns("", "judge") == [] and split_turns("JUDGE:", "judge") == []
+    assert split_turns("The judge: said so earlier.", "witness") == [("witness", "The judge: said so earlier.")]
+
+
+def test_a_reply_with_two_speakers_becomes_two_bubbles_in_the_session(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"], JUDGE_SCENARIO)["id"]
+    fake_ai.chat_replies = ["Noted. Please produce the school reports.Opposing Counsel: The father says a boy "
+                            "needs his father. How does the remarriage not affect Hamza?"]
+    r = _say(client, u["student"], sid, "The child is doing well at school.").json()
+    assert [(t["persona"], t["text"]) for t in r["ai_turns"]] == [
+        ("judge", "Noted. Please produce the school reports."),
+        ("counsel", "The father says a boy needs his father. How does the remarriage not affect Hamza?")]
+    assert r["ai_turn"] == r["ai_turns"][0] and r["user_turns"] == 1
+    full = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
+    assert [t["speaker"] for t in full["turns"]] == ["ai", "user", "ai", "ai"]
+    assert [t["idx"] for t in full["turns"]] == [0, 1, 2, 3]
+    assert all("Counsel:" not in t["text"] and "Judge:" not in t["text"] for t in full["turns"])
+
+
+def test_a_witness_reply_is_never_split(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"], SCENARIO)["id"]
+    fake_ai.chat_replies = ["I saw him twice. Judge: that is what I said."]
+    r = _say(client, u["student"], sid, "How often did you visit?").json()
+    assert len(r["ai_turns"]) == 1 and r["ai_turns"][0]["persona"] == "witness"
+
+
+# ------------------------------------------------------------------ the model only sees allowed facts
+
+def test_a_hidden_fact_is_not_in_the_prompt_until_its_trigger_appears(api, fake_ai):
+    client, u = api
+    s = catalogue.get(SCENARIO)
+    plot = next(f for f in facts.hidden_facts(s) if "plot" in f["text"])
+    sid = _start(client, u["student"], SCENARIO)["id"]
+    _say(client, u["student"], sid, "Please tell me what you know about the child.")
+    assert plot["text"] not in fake_ai.chat_calls[0]["system"]
+    assert not any(h in fake_ai.chat_calls[0]["system"] for h in hidden_texts(s))
+    _say(client, u["student"], sid, "Is there a dispute between you and the mother's family over a plot?")
+    assert plot["text"] in fake_ai.chat_calls[1]["system"]
+    _say(client, u["student"], sid, "Thank you, madam.")                     # and it is gone again
+    assert plot["text"] not in fake_ai.chat_calls[2]["system"]
+
+
+def test_at_most_two_hidden_facts_are_shown_the_strongest_first():
+    s = catalogue.get(SCENARIO)
+    everything = "visit last time how often told you brother heard school attendance plot dispute land"
+    sel = facts.select(s, everything)
+    assert len(sel.hidden) == facts.MAX_HIDDEN_PER_TURN == 2
+    scores = [sum(facts.trigger_matches(tr, facts.normalise(everything))
+                  for tr in f["triggers"]["en"] + f["triggers"]["ur"]) for f in facts.hidden_facts(s)]
+    best = sorted(scores, reverse=True)[:2]
+    shown = [scores[[h["id"] for h in facts.hidden_facts(s)].index(f["id"])] for f in sel.hidden]
+    assert shown == best
+    system = prompts.build_system(s, "student", "en", 1, everything, [])
+    assert sum(h in system for h in hidden_texts(s)) == 2
+
+
+def test_triggers_work_in_english_prefix_form_and_in_urdu():
+    s = catalogue.get(SCENARIO)
+    ids = lambda text: [f["id"] for f in facts.select(s, text).hidden]          # noqa: E731
+    assert ids("Have you visited him?") == ids("how many visits") == [3]          # "visit" matches visited and visits
+    assert ids("آپ نے بچے کو آخری بار کب دیکھا") == [3]                           # Urdu trigger
+    assert ids("پلاٹ کا جھگڑا") == [6]
+    assert ids("Hello") == [] and ids("") == [] and ids("Tell me about yourself") == []
+    assert facts.normalise("ميرا بھائي") == facts.normalise("میرا بھائی")          # Arabic letter variants are one letter
+
+
+def test_a_neutral_opening_question_reveals_no_hidden_fact_in_any_scenario():
+    """General check on every scenario: nothing hidden is shown to a question with no trigger in it."""
+    for s in catalogue.all_scenarios():
+        for neutral in ("Please tell me what happened.", "Hello, please begin.", "Go on.", "Good morning."):
+            system = prompts.build_system(s, "student", "en", 2, neutral, [])
+            assert not any(h in system for h in hidden_texts(s)), (s["id"], neutral)
+
+
+def test_the_prompt_lists_only_shown_facts_and_what_the_character_does_not_know():
+    s = catalogue.get(SCENARIO)
+    system = prompts.build_system(s, "student", "en", 2, "who told you?", [])
+    for f in s["fact_sheet"]["facts"]:
+        assert (f"[{f['id']}] {f['text']}" in system) == (f["visibility"] == "public" or f["id"] == 4)
+    assert "YOU DO NOT KNOW: " + "; ".join(s["fact_sheet"]["does_not_know"]) in system
+    assert "the child's school report" in system and 'say "I don\'t remember."' in system
+
+
+def test_selection_does_not_depend_on_the_session_language_or_the_role():
+    s = catalogue.get(INTERVIEW)
+    en = prompts.build_system(s, "student", "en", 2, "What does the nikahnama say?", [])
+    ur = prompts.build_system(s, "lawyer", "ur", 2, "What does the nikahnama say?", [])
+    hidden_in = lambda system: [h for h in hidden_texts(s) if h in system]       # noqa: E731
+    assert hidden_in(en) == hidden_in(ur) and len(hidden_in(en)) == 1
+
+
+# ------------------------------------------------------------------ the judge is short
+
+def test_the_judge_and_opposing_counsel_are_told_and_held_to_two_short_sentences(api, fake_ai):
+    assert "at most 2 short sentences" in prompts.build_system(catalogue.get(JUDGE_SCENARIO), "student", "en", 2, "x", [])
+    assert "at most 2 short sentences" in prompts.build_system(catalogue.get(JUDGE_SCENARIO), "student", "ur", 2, "x", [])
+    assert "at most 2 short sentences" not in prompts.build_system(catalogue.get(SCENARIO), "student", "en", 2, "x", [])
+    client, u = api
+    sid = _start(client, u["student"], JUDGE_SCENARIO)["id"]
+    fake_ai.chat_replies = ["One. Two. Three. Four.", "JUDGE: Please explain. OPPOSING COUNSEL: First. Second. Third."]
+    assert _say(client, u["student"], sid, "My submission.").json()["ai_turn"]["text"] == "One. Two."
+    r = _say(client, u["student"], sid, "Another.").json()
+    assert [t["text"] for t in r["ai_turns"]] == ["Please explain.", "First. Second."]
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("Please produce the reports. Tell me about the school and the", "Please produce the reports."),
+    ("One. Two. Three and the rest was cut o", "One. Two."),
+    ("A single sentence that was cut off in the mid", "A single sentence that was cut off in the mid"),   # nothing else to keep
+    ("Short. " + "word " * 60 + "and more.", "Short."),                       # the second sentence would pass the word limit
+])
+def test_a_reply_is_only_cut_at_a_sentence_end(raw, expected):
+    out = cap_reply(raw, "en", "judge")
+    assert out == expected and "..." not in out and "\u2026" not in out
+
+
+# ------------------------------------------------------------------ rubric anchors
+
+def test_every_criterion_has_anchors_for_a_3_a_6_and_a_9():
+    assert len(prompts.RUBRIC) == 5
+    for key, _label, _desc, anchors in prompts.RUBRIC:
+        assert set(anchors) == {3, 6, 9} and all(anchors.values()), key
+        assert f"3 = {anchors[3]}" in prompts.FEEDBACK_SYSTEM and f"6 = {anchors[6]}" in prompts.FEEDBACK_SYSTEM
+        assert f"9 = {anchors[9]}" in prompts.FEEDBACK_SYSTEM
+    assert "4 or less" in prompts.FEEDBACK_SYSTEM and "relevance cannot be above 4" in prompts.FEEDBACK_SYSTEM
