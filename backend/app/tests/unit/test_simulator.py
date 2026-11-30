@@ -875,3 +875,171 @@ def test_every_criterion_has_anchors_for_a_3_a_6_and_a_9():
         assert f"3 = {anchors[3]}" in prompts.FEEDBACK_SYSTEM and f"6 = {anchors[6]}" in prompts.FEEDBACK_SYSTEM
         assert f"9 = {anchors[9]}" in prompts.FEEDBACK_SYSTEM
     assert "4 or less" in prompts.FEEDBACK_SYSTEM and "relevance cannot be above 4" in prompts.FEEDBACK_SYSTEM
+
+
+# ------------------------------------------------------------------ two lawyers at one laptop (hot-seat)
+
+def _start_hot(client, user, scenario=JUDGE_SCENARIO, language="en"):
+    r = client.post("/api/v1/simulator/sessions", json={"scenario_id": scenario, "language": language, "hotseat": True},
+                    headers=_hdr(user))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _say_as(client, user, sid, text, who):
+    return client.post(f"/api/v1/simulator/sessions/{sid}/turns", json={"text": text, "participant": who},
+                       headers=_hdr(user))
+
+
+def test_the_catalogue_offers_two_lawyer_mode_only_for_hearings():
+    for s in catalogue.all_scenarios():
+        pub = catalogue.public(s)
+        assert pub["hotseat_available"] == (s["mode"] == "oral_argument")
+        assert ("opposing_role" in pub) == pub["hotseat_available"]
+        if s["mode"] == "oral_argument":
+            assert s["opposing_role"] and s["opposing_role"] != s["user_role"]
+
+
+def test_two_lawyer_mode_needs_a_hearing_and_opens_to_both_counsel(api):
+    client, u = api
+    r = client.post("/api/v1/simulator/sessions", json={"scenario_id": SCENARIO, "hotseat": True}, headers=_hdr(u["student"]))
+    assert r.status_code == 422 and "hearing" in r.json()["error"]["message"]
+    s = _start_hot(client, u["student"])
+    assert s["hotseat"] is True
+    assert [(p["id"], p["label"]) for p in s["participants"]] == [("a", "Lawyer A"), ("b", "Lawyer B")]
+    assert s["participants"][1]["role"] == catalogue.get(JUDGE_SCENARIO)["opposing_role"]
+    assert s["turns"][0]["text"].startswith(prompts.HOTSEAT_OPENING["en"])
+    assert catalogue.get(JUDGE_SCENARIO)["opening_line"] in s["turns"][0]["text"]
+    ur = _start_hot(client, u["student"], language="ur")
+    assert ur["turns"][0]["text"].startswith(prompts.HOTSEAT_OPENING["ur"])
+    single = _start(client, u["student"], JUDGE_SCENARIO)
+    assert single["hotseat"] is False and single["participants"] is None
+
+
+def test_a_two_lawyer_turn_must_say_who_is_speaking_and_one_judge_answers_both(api, fake_ai):
+    client, u = api
+    sid = _start_hot(client, u["student"])["id"]
+    assert _say(client, u["student"], sid, "No side given.").status_code == 422
+    assert client.post(f"/api/v1/simulator/sessions/{sid}/turns", json={"text": "x", "participant": "c"},
+                       headers=_hdr(u["student"])).status_code == 422
+    assert fake_ai.chat_calls == []
+    fake_ai.chat_replies = ["Counsel for the mother, what is the evidence?", "Counsel for the father, your reply?"]
+    a = _say_as(client, u["student"], sid, "The child is settled with his mother.", "a").json()
+    b = _say_as(client, u["student"], sid, "The father can give him more time.", "b").json()
+    assert a["user_turn"]["participant"] == "a" and b["user_turn"]["participant"] == "b"
+    assert [t["persona"] for t in a["ai_turns"] + b["ai_turns"]] == ["judge", "judge"]       # one AI, always the judge
+    second = fake_ai.chat_calls[1]["history"]
+    assert second[-1] == {"role": "user", "content": "[Lawyer B] The father can give him more time."}
+    assert {"role": "user", "content": "[Lawyer A] The child is settled with his mother."} in second
+    full = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
+    assert [t["participant"] for t in full["turns"] if t["speaker"] == "user"] == ["a", "b"] and full["user_turns"] == 2
+
+
+def test_the_two_lawyer_prompt_is_judge_only_and_has_no_other_side_script(api, fake_ai):
+    client, u = api
+    s = catalogue.get(JUDGE_SCENARIO)
+    system = prompts.build_system(s, "student", "en", 1, "x", [], hotseat={"a": s["user_role"], "b": s["opposing_role"]})
+    assert f"LAWYER A is {s['user_role']}" in system and f"LAWYER B is {s['opposing_role']}" in system
+    assert "judge ONLY" in system and "[Lawyer A] or [Lawyer B]" in system
+    assert "THE OTHER SIDE'S CASE" not in system and "OPPOSING COUNSEL:" not in system     # the lawyers argue it themselves
+    assert not any(h in system for h in hidden_texts(s))
+    assert "Objection" in prompts.MODE_RULES["oral_argument"]                              # judges rule on objections
+    sid = _start_hot(client, u["student"])["id"]
+    for n, who in enumerate("abab"):
+        _say_as(client, u["student"], sid, f"Submission number {n}.", who)
+    sys_prompts = [c["system"] for c in fake_ai.chat_calls]
+    assert [prompts.RECONCILE_LINE in p for p in sys_prompts] == [True, True, False, False]   # both lawyers get the first exchange
+
+
+def test_a_tag_from_the_model_never_makes_a_second_speaker_in_two_lawyer_mode(api, fake_ai):
+    client, u = api
+    sid = _start_hot(client, u["student"])["id"]
+    fake_ai.chat_replies = ["OPPOSING COUNSEL: My Lady, I object. Please explain."]
+    r = _say_as(client, u["student"], sid, "My submission.", "a").json()
+    assert len(r["ai_turns"]) == 1 and r["ai_turns"][0]["persona"] == "judge"
+    assert not r["ai_turns"][0]["text"].upper().startswith("OPPOSING COUNSEL")
+
+
+def test_there_is_no_coach_in_two_lawyer_mode(api):
+    client, u = api
+    sid = _start_hot(client, u["student"])["id"]
+    assert client.post(f"/api/v1/simulator/sessions/{sid}/hint", headers=_hdr(u["student"])).status_code == 403
+
+
+def _hot_session_with_turns(client, u, fake_ai):
+    sid = _start_hot(client, u["student"])["id"]
+    _say_as(client, u["student"], sid, "The welfare of the child is paramount here.", "a")
+    _say_as(client, u["student"], sid, "The mother has remarried and that changes the home.", "b")
+    _say_as(client, u["student"], sid, "He is doing well at school with her.", "a")
+    return sid
+
+
+def test_feedback_and_scores_are_kept_per_participant(api, fake_ai):
+    client, u = api
+    sid = _hot_session_with_turns(client, u, fake_ai)
+    quote = "welfare of the child"
+    fake_ai.json_replies = [GOOD_FEEDBACK.replace("where were you standing", quote),
+                            GOOD_FEEDBACK.replace("where were you standing", quote)
+                            .replace('"score": 9', '"score": 4')]
+    r = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["student"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(fake_ai.json_calls) == 2 and body["report"] is None and body["session"]["hotseat"] is True
+    a, b = body["reports"]["a"], body["reports"]["b"]
+    assert a["stats"]["user_turns"] == 2 and b["stats"]["user_turns"] == 1                     # each lawyer's own turns
+    assert a["overall"] != b["overall"]                                                        # scored separately
+    # Lawyer A really said the quote; Lawyer B did not, so B's copy of it is dropped.
+    assert a["criteria"]["legal_accuracy"]["quote_verified"] is True
+    assert b["criteria"]["legal_accuracy"]["quote_verified"] is False
+    first, second = fake_ai.json_calls[0]["prompt"], fake_ai.json_calls[1]["prompt"]
+    assert "USER: The welfare of the child is paramount here." in first
+    assert "OTHER LAWYER: The mother has remarried" in first and "JUDGE:" in first
+    assert "USER: The mother has remarried" in second and "OTHER LAWYER: The welfare of the child" in second
+    s = catalogue.get(JUDGE_SCENARIO)
+    assert s["opposing_theory"]["argument_points"][0] in second                                # B is marked against its own side
+    assert s["expected_points"]["issues_to_raise"][0] in first and s["expected_points"]["issues_to_raise"][0] not in second
+    assert f"The user played: {s['opposing_role']}" in second
+
+
+def test_two_lawyer_feedback_resumes_without_repeating_a_finished_lawyer(api, fake_ai):
+    client, u = api
+    sid = _hot_session_with_turns(client, u, fake_ai)
+    fake_ai.json_replies = [GOOD_FEEDBACK, RateLimitedError("429", 4), GOOD_FEEDBACK]
+    h = _hdr(u["student"])
+    r = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=h)
+    assert r.status_code == 503 and len(fake_ai.json_calls) == 2
+    r = client.get(f"/api/v1/simulator/sessions/{sid}/report", headers=h)
+    assert r.status_code == 200 and len(fake_ai.json_calls) == 3                               # only Lawyer B was marked again
+    assert r.json()["reports"]["a"] and r.json()["reports"]["b"]
+    again = client.get(f"/api/v1/simulator/sessions/{sid}/report", headers=h)
+    assert len(fake_ai.json_calls) == 3 and again.json()["reports"]["b"]["overall"] == r.json()["reports"]["b"]["overall"]
+
+
+def test_a_lawyer_who_never_spoke_is_not_marked_and_hot_seat_stays_out_of_progress(api, fake_ai):
+    client, u = api
+    sid = _start_hot(client, u["student"])["id"]
+    _say_as(client, u["student"], sid, "The welfare of the child is paramount here.", "a")
+    body = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["student"])).json()
+    assert len(fake_ai.json_calls) == 1 and body["reports"]["a"] and body["reports"]["b"] is None and body["note"] is None
+    prog = client.get("/api/v1/simulator/progress", headers=_hdr(u["student"])).json()
+    assert prog["sessions_completed"] == 0                       # two people share one account: not added to its progress
+
+
+def test_an_existing_database_gets_the_new_columns_without_losing_rows(monkeypatch, tmp_path):
+    from sqlalchemy import text
+
+    from app.simulator import db as simdb
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE sim_sessions (id VARCHAR(36) PRIMARY KEY, user_id VARCHAR(36) NOT NULL)"))
+        c.execute(text("CREATE TABLE sim_turns (id INTEGER PRIMARY KEY, session_id VARCHAR(36), speaker VARCHAR(10))"))
+        c.execute(text("INSERT INTO sim_sessions VALUES ('s1', 'u1')"))
+    monkeypatch.setattr(simdb, "engine", eng)
+    simdb._add_missing_columns()
+    with eng.begin() as c:
+        cols = {r[1] for r in c.execute(text("PRAGMA table_info(sim_sessions)"))}
+        assert {"hotseat", "language"} <= cols and "topic" not in cols       # a required column with no default is left alone
+        assert "participant" in {r[1] for r in c.execute(text("PRAGMA table_info(sim_turns)"))}
+        assert c.execute(text("SELECT id, hotseat FROM sim_sessions")).fetchall() == [("s1", 0)]
+    simdb._add_missing_columns()                                  # running it again changes nothing
+    eng.dispose()
