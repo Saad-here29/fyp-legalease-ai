@@ -1508,3 +1508,9 @@ def test_transcribe_says_plainly_when_whisper_fails_or_is_not_set_up(api, monkey
     monkeypatch.setattr(stt, "_call", boom)
     r = client.post(url, files=files, data={"language": "ur"}, headers=h)
     assert r.status_code == 503 and "busy" in r.json()["error"]["message"] and "browser" in r.json()["error"]["hint"]
+
+
+def test_a_sentence_glued_to_the_next_with_no_space_is_separated():
+    assert cap_reply("Please address the point.The father travels.", "en", "witness") == "Please address the point. The father travels."
+    assert cap_reply("Who looks after him?I don't remember.", "en", "witness") == "Who looks after him? I don't remember."
+    assert cap_reply("e.g. 3.5 per cent. Fine.", "en", "witness") == "e.g. 3.5 per cent. Fine."

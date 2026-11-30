@@ -72,6 +72,8 @@ _LABEL = re.compile(r"^\s*(?:[A-Z][\w.'-]*\s){0,3}[A-Z][\w.'-]*:\s+")
 # The same for Urdu: one to three Urdu words and a colon at the start ("جج: ..."), followed by at least three more
 # words. The lookahead keeps a reply whose colon comes late in a long sentence intact.
 _LABEL_UR = re.compile(r"^\s*(?:[\u0600-\u06FF]+\s+){0,2}[\u0600-\u06FF]+\s*[:\uff1a]\s+(?=\S+(?:\s+\S+){2,})")
+# A sentence end glued to the next sentence with no space (a model slip): letter, end mark, capital or Urdu letter.
+_RUN_ON = re.compile(r"((?<=[a-z؀-ۿ])[.!?۔؟])(?=[A-Z؀-ۿ])")
 _SENTENCE_END = re.compile(r"(?<=[.!?\u06d4\u061f])\s+")      # also the Urdu full stop and question mark
 _TERMINAL = re.compile(r"[.!?\u06d4\u061f][\"'\u201d)\]]*$")
 # A speaker tag at the start of a reply, or in the middle after the end of a sentence (or a line break).
@@ -130,6 +132,7 @@ def cap_reply(text: str, language: str = "en", persona: str | None = None,
     max_words = max_words or word_cap
     t = (text or "").replace("**", "").replace("__", "").replace("`", "")
     t = _STAGE.sub(" ", t)
+    t = _RUN_ON.sub(lambda m: m.group(1) + " ", t)                      # "care.The father" -> "care. The father"
     t = re.sub(r"\s+", " ", t).strip()
     t = _LABEL.sub("", t, count=1)
     t = _LABEL_UR.sub("", t, count=1).strip().strip('"\u201c\u201d').strip()

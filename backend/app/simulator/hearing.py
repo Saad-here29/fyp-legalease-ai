@@ -330,7 +330,8 @@ TAG_LINE = (
     "Begin each part of your reply with a tag: JUDGE: when you speak as the judge, OPPOSING COUNSEL: when the other "
     "side's counsel speaks (use this about one turn in three, for example to answer a point or to object), and OPPOSING "
     "PARTY: only when you put a question to the opposing party and they answer. Use one speaker per reply, or two at most. "
-    "Never speak for the user's own client or for the user."
+    "Never speak for the user's own client or for the user, and never put the user's own side's facts in the mouth of "
+    "the other side or the opposing party. Each speaker says only what belongs to them."
 )
 STAGE_LINE = {
     "my_response": "STAGE: the opposing side has opened and counsel is now responding. Question counsel's response; you "
@@ -358,7 +359,8 @@ def _case_block(h: dict[str, Any], side: str) -> str:
         f"CASE: {h['title']} ({h['caption']}), {h['case_no']}, {h['court']}. {h['summary']}\n"
         f"{me['name']} ({me['label']}), the user's client, claims: {h['claims'][side]}\n"
         f"{opp['name']} ({opp['label']}), the opposing party, claims: {h['claims'][other(side)]}\n"
-        f"The user's side points to: {'; '.join(me['account'])}\n"
+        "THE USER'S OWN SIDE (their client's account, for your information only: the user speaks for it, "
+        f"neither you nor the other side ever says these things): {'; '.join(me['account'])}\n"
         f"OPPOSING COUNSEL ({oc['name']}) argues: {oc['theory']}\nPoints:\n{_bullets(oc['points'])}"
     )
 
