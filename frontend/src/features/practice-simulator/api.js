@@ -7,8 +7,10 @@ const MODEL_TIMEOUT = { timeout: 90_000 };
 export const simulatorApi = {
   scenarios: (params = {}) =>
     client.get(ENDPOINTS.simulator.scenarios, { params }).then((r) => r.data),
-  start: (scenarioId) =>
-    client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId }).then((r) => r.data),
+  start: ({ scenarioId, language = "en" }) =>
+    client.post(ENDPOINTS.simulator.sessions, { scenario_id: scenarioId, language }).then((r) => r.data),
+  setLanguage: (id, language) =>
+    client.patch(ENDPOINTS.simulator.language(id), { language }).then((r) => r.data),
   session: (id) => client.get(ENDPOINTS.simulator.session(id)).then((r) => r.data),
   sendTurn: (id, text) =>
     client.post(ENDPOINTS.simulator.turns(id), { text }, MODEL_TIMEOUT).then((r) => r.data),

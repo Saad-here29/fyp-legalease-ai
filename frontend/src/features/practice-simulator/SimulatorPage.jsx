@@ -7,26 +7,45 @@ import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/store/authStore";
 import { ROLES, ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
-import { AREA_LABEL, DIFFICULTY_LABEL, SPEAKER_LABEL } from "./meta";
+import { DIFFICULTY_LABEL, LANGUAGE_LABEL, SPEAKER_LABEL, TOPIC_LABEL } from "./meta";
+import "./urdu.css";
 
-// Practice Simulator: the scenario library (FR-PS-01). Design system v1, same
-// structure as the Cases page: a ruled filter bar, then ruled rows.
+// Practice Simulator: the family-law scenario library (FR-PS-01). Design system
+// v1, same structure as the Cases page: a ruled filter bar, then ruled rows.
 // Every scenario is invented mock data and says so.
 
 const DIFFICULTY_TAG = { easy: "ds-tag-pass", medium: "ds-tag-review", hard: "ds-tag-fail" };
+const LANG_KEY = "legalease.sim.language";
+const readLanguage = () => {
+  try {
+    return localStorage.getItem(LANG_KEY) === "ur" ? "ur" : "en";
+  } catch {
+    return "en";
+  }
+};
 
 export default function SimulatorPage() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const isLawyer = user?.role === ROLES.LAWYER;
-  const [area, setArea] = useState("");
+  const [topic, setTopic] = useState("");
   const [mode, setMode] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [q, setQ] = useState("");
+  const [language, setLanguage] = useState(readLanguage);
+
+  const chooseLanguage = (value) => {
+    setLanguage(value);
+    try {
+      localStorage.setItem(LANG_KEY, value);
+    } catch {
+      /* the choice is simply not remembered */
+    }
+  };
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["sim-scenarios", area, mode, difficulty, q],
-    queryFn: () => simulatorApi.scenarios({ area, mode, difficulty, q }),
+    queryKey: ["sim-scenarios", topic, mode, difficulty, q],
+    queryFn: () => simulatorApi.scenarios({ topic, mode, difficulty, q }),
     placeholderData: (prev) => prev,
   });
 
@@ -43,8 +62,8 @@ export default function SimulatorPage() {
       title="Practice Simulator"
       subtitle={
         isLawyer
-          ? "Lawyer mode: a hostile witness, a judge who interrupts, and a time limit."
-          : "Student mode: a patient AI, and a coach hint when you are stuck."
+          ? "Family law. Lawyer mode: a hostile witness, a judge who interrupts, and a time limit."
+          : "Family law. Student mode: a patient AI, and a coach hint when you are stuck."
       }
       headerActions={
         <Link to={ROUTES.PRACTICE_PROGRESS} className="ds-btn-secondary">
@@ -56,13 +75,14 @@ export default function SimulatorPage() {
         <TriangleAlert className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
           <strong>Mock data, to be reviewed by a lawyer.</strong> Every scenario here is invented for practice. The AI
-          plays the other side from a script of facts; it is not a lawyer, and its scores are a learning aid.
+          plays the other side from a file of facts; it does not look up the law yet, it is not a lawyer, and its
+          scores are a learning aid.
         </span>
       </p>
 
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3 pb-5 border-b border-ds-rule">
-        <FilterSelect label="Area" value={area} onChange={setArea}
-          options={Object.entries(AREA_LABEL).map(([v, l]) => [v, l])} all="All areas" />
+        <FilterSelect label="Topic" value={topic} onChange={setTopic}
+          options={(data?.topics || []).map((t) => [t.id, t.label])} all="All topics" />
         <FilterSelect label="Mode" value={mode} onChange={setMode}
           options={(data?.modes || []).map((m) => [m.id, m.label])} all="All modes" />
         <FilterSelect label="Difficulty" value={difficulty} onChange={setDifficulty}
@@ -72,6 +92,30 @@ export default function SimulatorPage() {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-ds-text-2" aria-hidden="true" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title or role" className="ds-input pl-12" />
         </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-5 border-b border-ds-rule" role="group" aria-label="Conversation language">
+        <span className="ds-label mb-0">Conversation language</span>
+        <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden">
+          {["en", "ur"].map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => chooseLanguage(l)}
+              aria-pressed={language === l}
+              className={`min-h-[44px] px-5 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink ${
+                language === l ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"
+              } ${l === "ur" ? "ds-urdu-input" : ""}`}
+            >
+              {LANGUAGE_LABEL[l]}
+            </button>
+          ))}
+        </div>
+        <span className="ds-meta">
+          {language === "ur"
+            ? "The AI answers in simple spoken Urdu. Voice input and the AI's voice depend on your browser; feedback is in English."
+            : "The AI answers in English."}
+        </span>
       </div>
 
       {isLoading && (
@@ -93,7 +137,7 @@ export default function SimulatorPage() {
           <li key={s.id} className="py-6 grid gap-x-8 gap-y-4 lg:grid-cols-[1fr_auto] items-start">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-3">
-                <span className="ds-tag-neutral">{AREA_LABEL[s.area]}</span>
+                <span className="ds-tag-neutral">{TOPIC_LABEL[s.topic] || s.topic_label}</span>
                 <span className="ds-tag-neutral">{s.mode_label}</span>
                 <span className={DIFFICULTY_TAG[s.difficulty]}>{DIFFICULTY_LABEL[s.difficulty]}</span>
                 {isLawyer && (
@@ -111,14 +155,14 @@ export default function SimulatorPage() {
               <p className="ds-meta mt-1">Goals: {s.learning_goals.join(" · ")}</p>
             </div>
             <button
-              onClick={() => start.mutate(s.id)}
+              onClick={() => start.mutate({ scenarioId: s.id, language })}
               disabled={start.isPending}
               className="ds-btn-secondary lg:self-center"
             >
-              {start.isPending && start.variables === s.id ? (
+              {start.isPending && start.variables?.scenarioId === s.id ? (
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
               ) : null}
-              Start practice
+              Start practice ({language === "ur" ? "اردو" : "English"})
             </button>
           </li>
         ))}

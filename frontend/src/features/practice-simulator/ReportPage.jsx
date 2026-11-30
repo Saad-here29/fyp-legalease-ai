@@ -5,7 +5,8 @@ import { AlertCircle, Bot, Loader2 } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
-import { BAND_TAG, CRITERIA_ORDER, SPEAKER_LABEL, clock } from "./meta";
+import { BAND_TAG, CRITERIA_ORDER, SPEAKER_LABEL, clock, isUrdu } from "./meta";
+import "./urdu.css";
 
 // The feedback report (FR-PS-03): five rubric scores, each with a comment and
 // the user's own words, then what to improve. The AI wrote the scores, and the
@@ -23,7 +24,7 @@ export default function ReportPage() {
   });
 
   const again = useMutation({
-    mutationFn: () => simulatorApi.start(data.scenario.id),
+    mutationFn: () => simulatorApi.start({ scenarioId: data.scenario.id, language: data.session.language }),
     onSuccess: (s) => navigate(ROUTES.PRACTICE_SESSION.replace(":id", s.id)),
     onError: (e) => toast.error(apiError(e, "Could not start a new session.").message),
   });
@@ -59,8 +60,8 @@ export default function ReportPage() {
     );
   }
 
-  const { report, scenario, session, transcript } = data;
-  const aiName = SPEAKER_LABEL[scenario.ai_speaker];
+  const { report, scenario, session, transcript, expected } = data;
+  const nameOf = (t) => (t.speaker === "user" ? "You" : SPEAKER_LABEL[t.persona || scenario.ai_speaker]);
 
   return (
     <AppShell
@@ -78,6 +79,7 @@ export default function ReportPage() {
         <Bot className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
           <strong>AI-generated feedback.</strong> {data.disclaimer} The scenario is mock data, to be reviewed by a lawyer.
+          {session.language === "ur" && " This session was in Urdu; the feedback is written in English and quotes your own Urdu words."}
         </span>
       </p>
 
@@ -123,7 +125,8 @@ export default function ReportPage() {
                     {c.comment && <p className="ds-body mt-3">{c.comment}</p>}
                     {c.quote && (
                       <blockquote className="mt-2 pl-4 border-l-2 border-ds-seal ds-body text-ds-text-2">
-                        <span className="ds-meta block">Your words</span>“{c.quote}”
+                        <span className="ds-meta block">Your words</span>
+                        <span className={isUrdu(c.quote) ? "ds-urdu block" : ""} dir={isUrdu(c.quote) ? "rtl" : undefined}>“{c.quote}”</span>
                       </blockquote>
                     )}
                   </li>
@@ -149,12 +152,27 @@ export default function ReportPage() {
         </>
       )}
 
+      {expected && (
+        <section className="ds-section mt-10" aria-label="What a strong session covers">
+          <h2 className="ds-h3 mb-2">What a strong session would have covered</h2>
+          <p className="ds-meta mb-4">
+            The marker&apos;s guide for this scenario, shown now that the session is over. It is mock data: the laws
+            are listed for a later, grounded version and have not been checked by a lawyer.
+          </p>
+          <div className="grid gap-10 md:grid-cols-3">
+            <ListBlock title="Issues to raise" items={expected.expected_points.issues_to_raise} />
+            <ListBlock title="Questions to ask" items={expected.expected_points.questions_to_ask} />
+            <ListBlock title="Laws to cite (unchecked)" items={expected.expected_points.laws_to_cite} />
+          </div>
+        </section>
+      )}
+
       <details className="ds-section mt-10">
         <summary className="ds-h4 cursor-pointer">Transcript ({transcript.length} lines)</summary>
         <ul className="mt-4 space-y-3">
           {transcript.map((t) => (
-            <li key={t.idx} className="ds-body">
-              <span className="font-semibold">{t.speaker === "user" ? "You" : aiName}:</span> {t.text}
+            <li key={t.idx} className={`ds-body ${isUrdu(t.text) ? "ds-urdu" : ""}`} dir={isUrdu(t.text) ? "rtl" : undefined}>
+              <span className="font-semibold">{nameOf(t)}:</span> {t.text}
             </li>
           ))}
         </ul>

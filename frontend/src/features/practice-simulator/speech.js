@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 // Voice for the Practice Simulator, using the browser's Web Speech API only:
 // SpeechRecognition for the microphone and speechSynthesis for the AI's voice.
-// Nothing is sent to LegalEase except the recognised text. English only.
+// Nothing is sent to LegalEase except the text the user chooses to send.
 //
 // Recognition works in Chrome and Edge (they send the audio to the browser
 // vendor's speech service, so it needs the internet). Firefox has no
-// SpeechRecognition. Every failure falls back to typing.
+// SpeechRecognition. Every failure falls back to typing. Whether a browser
+// really recognises Urdu (ur-PK) or has an Urdu voice depends on the browser
+// and the operating system: the page checks and says so; it never assumes.
 
-const RECOGNITION_LANG = "en-GB";
+export const RECOGNITION_LANG = { en: "en-US", ur: "ur-PK" };
 
 const getRecognition = () =>
   typeof window === "undefined" ? null : window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -19,7 +21,8 @@ export const voiceSupport = () => ({
 });
 
 // A plain-words message for each way recognition can fail.
-export const recognitionErrorMessage = (code) => {
+export const recognitionErrorMessage = (code, language = "en") => {
+  const urdu = language === "ur";
   switch (code) {
     case "not-allowed":
     case "service-not-allowed":
@@ -31,7 +34,9 @@ export const recognitionErrorMessage = (code) => {
     case "network":
       return "The browser's speech service could not be reached (it needs the internet). Type your answer instead.";
     case "language-not-supported":
-      return "This browser cannot recognise English speech. Type your answer instead.";
+      return urdu
+        ? "This browser cannot recognise Urdu speech. Type your answer instead."
+        : "This browser cannot recognise English speech. Type your answer instead.";
     default:
       return "Voice input stopped working. Type your answer instead.";
   }
@@ -39,9 +44,10 @@ export const recognitionErrorMessage = (code) => {
 
 /**
  * Push-to-talk recognition. start() on press, stop() on release; onResult(text)
- * gets the whole utterance once the browser has finished. Returns state for the UI.
+ * gets the whole utterance once the browser has finished. The page puts it in an
+ * editable box: nothing is sent until the user presses Send.
  */
-export function useSpeechRecognition({ onResult }) {
+export function useSpeechRecognition({ onResult, language = "en" }) {
   const [supported] = useState(() => Boolean(getRecognition()));
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
@@ -50,10 +56,12 @@ export function useSpeechRecognition({ onResult }) {
   const finalRef = useRef("");
   const interimRef = useRef("");
   const onResultRef = useRef(onResult);
+  const langRef = useRef(language);
 
   useEffect(() => {
     onResultRef.current = onResult;
-  }, [onResult]);
+    langRef.current = language;
+  }, [onResult, language]);
 
   const start = useCallback(() => {
     const SR = getRecognition();
@@ -63,7 +71,7 @@ export function useSpeechRecognition({ onResult }) {
     interimRef.current = "";
     setInterim("");
     const rec = new SR();
-    rec.lang = RECOGNITION_LANG;
+    rec.lang = RECOGNITION_LANG[langRef.current] || RECOGNITION_LANG.en;
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -80,7 +88,7 @@ export function useSpeechRecognition({ onResult }) {
       setInterim(`${fin}${tmp}`.trim());
     };
     rec.onerror = (event) => {
-      if (event.error !== "aborted") setError(recognitionErrorMessage(event.error));
+      if (event.error !== "aborted") setError(recognitionErrorMessage(event.error, langRef.current));
     };
     rec.onend = () => {
       recRef.current = null;
@@ -96,7 +104,7 @@ export function useSpeechRecognition({ onResult }) {
       recRef.current = rec;
       setListening(true);
     } catch {
-      setError(recognitionErrorMessage("audio-capture"));
+      setError(recognitionErrorMessage("audio-capture", langRef.current));
     }
   }, []);
 
@@ -120,27 +128,31 @@ export function useSpeechRecognition({ onResult }) {
 
 // ----------------------------------------------------------------- speaking
 
-// One entry per role. `gender` picks among the installed English voices; when
-// the machine has only one voice, pitch and rate still make the roles differ.
+// One entry per role. `gender` picks among the installed voices; when the
+// machine has only one voice, pitch and rate still make the roles differ.
 const VOICE_PROFILE = {
   judge: { gender: "male", pitch: 0.7, rate: 0.92 },
   witness: { gender: "male", pitch: 1.12, rate: 1.0 },
   client: { gender: "female", pitch: 1.05, rate: 0.98 },
   counsel: { gender: "female", pitch: 0.82, rate: 1.06 },
 };
-const FEMALE = /female|zira|samantha|aria|jenny|hazel|susan|libby|sonia|natasha|catherine|karen|moira|tessa|fiona|victoria|heera|ava|emma/i;
-const MALE = /\bmale\b|david|mark|guy|ryan|james|george|daniel|alex|thomas|oliver|fred|ravi|rishi|liam/i;
+const FEMALE = /female|zira|samantha|aria|jenny|hazel|susan|libby|sonia|natasha|catherine|karen|moira|tessa|fiona|victoria|heera|ava|emma|uzma/i;
+const MALE = /\bmale\b|david|mark|guy|ryan|james|george|daniel|alex|thomas|oliver|fred|ravi|rishi|liam|asad/i;
 
-let voicesCache = [];
-const loadVoices = () => {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
-  const all = window.speechSynthesis.getVoices();
-  if (all.length) voicesCache = all.filter((v) => /^en/i.test(v.lang));
-  return voicesCache;
+const allVoices = () =>
+  typeof window === "undefined" || !("speechSynthesis" in window) ? [] : window.speechSynthesis.getVoices();
+
+// The voices installed for a language ("en" or "ur"). Empty means none.
+export const voicesFor = (language) => {
+  const all = allVoices();
+  if (language === "ur") return all.filter((v) => /^ur/i.test(v.lang) || /urdu/i.test(v.name));
+  return all.filter((v) => /^en/i.test(v.lang));
 };
 
-export function pickVoice(role) {
-  const voices = loadVoices();
+export const hasVoiceFor = (language) => voicesFor(language).length > 0;
+
+export function pickVoice(role, language = "en") {
+  const voices = voicesFor(language);
   if (!voices.length) return null;
   const profile = VOICE_PROFILE[role] || VOICE_PROFILE.witness;
   const wanted = profile.gender === "female" ? FEMALE : MALE;
@@ -153,31 +165,40 @@ export function pickVoice(role) {
   return list[Math.min(sameGender.indexOf(role), list.length - 1)] || list[0];
 }
 
-export function speak(text, role, { onEnd } = {}) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return;
+/**
+ * Speak `text` in a voice for `role`. Returns false when nothing was spoken
+ * (no speech support, or no Urdu voice installed): the caller then says so.
+ */
+export function speak(text, role, { language = "en", onEnd } = {}) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return false;
+  const voice = pickVoice(role, language);
+  if (language === "ur" && !voice) return false;           // never read Urdu text in an English voice
   const synth = window.speechSynthesis;
   synth.cancel();
   const profile = VOICE_PROFILE[role] || VOICE_PROFILE.witness;
   const utterance = new SpeechSynthesisUtterance(text);
-  const voice = pickVoice(role);
   if (voice) {
     utterance.voice = voice;
     utterance.lang = voice.lang;
   } else {
-    utterance.lang = "en-GB";
+    utterance.lang = "en-US";
   }
   utterance.pitch = profile.pitch;
   utterance.rate = profile.rate;
   utterance.onend = () => onEnd?.();
   utterance.onerror = () => onEnd?.();
   synth.speak(utterance);
+  return true;
 }
 
 export function stopSpeaking() {
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
-// Chrome fills the voice list after the page loads; keep the cache fresh.
-if (typeof window !== "undefined" && "speechSynthesis" in window) {
-  window.speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
+// Chrome fills the voice list after the page loads; callers re-render on this.
+export function onVoicesChanged(callback) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return () => {};
+  const synth = window.speechSynthesis;
+  synth.addEventListener?.("voiceschanged", callback);
+  return () => synth.removeEventListener?.("voiceschanged", callback);
 }

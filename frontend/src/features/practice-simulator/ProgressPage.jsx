@@ -5,7 +5,7 @@ import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/store/authStore";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
-import { AREA_LABEL, BAND_TAG, CRITERIA_ORDER, DIFFICULTY_LABEL, fmtWhen } from "./meta";
+import { BAND_TAG, CRITERIA_ORDER, DIFFICULTY_LABEL, TOPIC_LABEL, fmtWhen } from "./meta";
 
 // Progress per student (FR-PS-04), from /students/{id}/progress: a line chart
 // of overall scores, the five criteria averaged, and the latest sessions.
@@ -82,11 +82,11 @@ function Body({ p }) {
             ))}
           </ul>
         </section>
-        <section aria-label="Average by area">
-          <h2 className="ds-h4 mb-4 border-t-2 border-ds-ink pt-4">Average by area (out of 100)</h2>
+        <section aria-label="Average by topic">
+          <h2 className="ds-h4 mb-4 border-t-2 border-ds-ink pt-4">Average by topic (out of 100)</h2>
           <ul className="space-y-4">
-            {Object.entries(p.by_area).map(([k, v]) => (
-              <Bar key={k} label={AREA_LABEL[k] || k} value={v} max={100} text={`${v}`} />
+            {Object.entries(p.by_topic).map(([k, v]) => (
+              <Bar key={k} label={TOPIC_LABEL[k] || k} value={v} max={100} text={`${v}`} />
             ))}
           </ul>
         </section>
@@ -100,7 +100,7 @@ function Body({ p }) {
               <div className="min-w-0">
                 <p className="ds-h4">{s.title}</p>
                 <p className="ds-meta">
-                  {AREA_LABEL[s.area]} · {DIFFICULTY_LABEL[s.difficulty]} · {fmtWhen(s.ended_at)}
+                  {TOPIC_LABEL[s.topic] || s.topic} · {DIFFICULTY_LABEL[s.difficulty]} · {fmtWhen(s.ended_at)}
                 </p>
               </div>
               <div className="flex items-center gap-4">

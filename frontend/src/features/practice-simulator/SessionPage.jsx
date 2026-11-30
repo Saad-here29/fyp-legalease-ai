@@ -6,13 +6,17 @@ import { AlertCircle, Lightbulb, Loader2, Mic, MicOff, Timer, TriangleAlert, Vol
 import AppShell from "@/components/layout/AppShell";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
-import { SPEAKER_LABEL, clock } from "./meta";
-import { speak, stopSpeaking, useSpeechRecognition, voiceSupport } from "./speech";
+import { LANGUAGE_LABEL, SPEAKER_LABEL, clock, isUrdu } from "./meta";
+import { hasVoiceFor, onVoicesChanged, speak, stopSpeaking, useSpeechRecognition, voiceSupport } from "./speech";
+import "./urdu.css";
 
 // The courtroom session screen (FR-PS-02): a live transcript, a big
-// push-to-talk microphone button, and a typed-answer fallback that is always
-// there. The AI's reply is spoken in a voice chosen for its role (judge,
-// witness, client, counsel) when the browser supports speech synthesis.
+// push-to-talk microphone button, and a typed-answer box that is always there.
+// What the microphone hears is put in that box so it can be corrected before
+// anything is sent. The AI's reply is spoken in a voice chosen for its role
+// (judge, witness, client, counsel) when the browser has one. In Urdu mode the
+// text is shown right to left in Nastaliq, and if no Urdu voice is installed
+// the page says so and shows the text only.
 
 export default function SessionPage() {
   const { id } = useParams();
@@ -20,13 +24,16 @@ export default function SessionPage() {
   const qc = useQueryClient();
   const support = voiceSupport();
   const [draft, setDraft] = useState("");
-  const [problem, setProblem] = useState(null);       // { message, hint }: busy, offline, ...
+  const [heard, setHeard] = useState(false);            // the box holds dictated words that were not checked yet
+  const [problem, setProblem] = useState(null);         // { message, hint }: busy, offline, ...
   const [voiceOn, setVoiceOn] = useState(support.synthesis);
   const [speaking, setSpeaking] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(null);
+  const [, setVoicesVersion] = useState(0);
   const endedRef = useRef(false);
   const openingSpoken = useRef(false);
   const listRef = useRef(null);
+  const boxRef = useRef(null);
 
   const key = ["sim-session", id];
   const { data: session, isLoading, isError, error } = useQuery({
@@ -36,14 +43,18 @@ export default function SessionPage() {
     refetchOnWindowFocus: false,
   });
 
+  const language = session?.language || "en";
   const speaker = session?.scenario.ai_speaker;
+
+  // Browsers fill their voice list late; re-render when it changes.
+  useEffect(() => onVoicesChanged(() => setVoicesVersion((v) => v + 1)), []);
+
   const say = useCallback(
-    (text) => {
+    (text, persona) => {
       if (!voiceOn || !support.synthesis) return;
-      setSpeaking(true);
-      speak(text, speaker, { onEnd: () => setSpeaking(false) });
+      setSpeaking(speak(text, persona || speaker, { language, onEnd: () => setSpeaking(false) }));
     },
-    [voiceOn, support.synthesis, speaker]
+    [voiceOn, support.synthesis, speaker, language]
   );
 
   // ---- the model calls
@@ -80,7 +91,7 @@ export default function SessionPage() {
     onSuccess: (data) => {
       append({ user_turns: data.user_turns, seconds_remaining: data.seconds_remaining }, data.user_turn, data.ai_turn);
       if (data.seconds_remaining != null) setSecondsLeft(data.seconds_remaining);
-      say(data.ai_turn.text);
+      say(data.ai_turn.text, data.ai_turn.persona);
     },
     onError: (e, text) => {
       const err = apiError(e, "Your answer could not be sent.");
@@ -89,8 +100,10 @@ export default function SessionPage() {
         setSecondsLeft(0);
         return;
       }
-      setProblem({ message: err.status === 0 ? "The server could not be reached." : err.message,
-        hint: err.status === 0 ? "Check your connection, then send again." : err.hint });
+      setProblem({
+        message: err.status === 0 ? "The server could not be reached." : err.message,
+        hint: err.status === 0 ? "Check your connection, then send again." : err.hint,
+      });
     },
   });
 
@@ -104,6 +117,16 @@ export default function SessionPage() {
     },
   });
 
+  const setLang = useMutation({
+    mutationFn: (value) => simulatorApi.setLanguage(id, value),
+    onSuccess: (data) => {
+      stopSpeaking();
+      setSpeaking(false);
+      qc.setQueryData(key, (old) => (old ? { ...old, language: data.language } : old));
+    },
+    onError: (e) => toast.error(apiError(e, "Could not change the language.").message),
+  });
+
   const submit = useCallback(
     (text) => {
       const t = (text ?? "").trim();
@@ -111,13 +134,21 @@ export default function SessionPage() {
       stopSpeaking();
       setSpeaking(false);
       setDraft("");
+      setHeard(false);
       turn.mutate(t);
     },
     [turn, end.isPending, secondsLeft]
   );
 
-  // ---- voice input: hold to talk, let go to send
-  const speech = useSpeechRecognition({ onResult: (text) => submit(text) });
+  // ---- voice input: hold to talk, let go, then check the words and press Send
+  const speech = useSpeechRecognition({
+    language,
+    onResult: (text) => {
+      setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text));
+      setHeard(true);
+      boxRef.current?.focus();
+    },
+  });
   const beginTalk = () => {
     stopSpeaking();
     setSpeaking(false);
@@ -143,7 +174,7 @@ export default function SessionPage() {
   useEffect(() => {
     if (session && !openingSpoken.current && session.turns.length === 1) {
       openingSpoken.current = true;
-      say(session.turns[0].text);
+      say(session.turns[0].text, session.turns[0].persona);
     }
   }, [session, say]);
 
@@ -187,7 +218,9 @@ export default function SessionPage() {
   const timeUp = secondsLeft === 0;
   const userTurns = session.user_turns;
   const progressPct = Math.min(100, Math.round((userTurns / session.suggested_turns) * 100));
-  const aiName = SPEAKER_LABEL[sc.ai_speaker];
+  const urdu = language === "ur";
+  const urduVoiceMissing = urdu && support.synthesis && voiceOn && !hasVoiceFor("ur");
+  const labelOf = (t) => (t.speaker === "user" ? "You" : SPEAKER_LABEL[t.persona || speaker]);
 
   return (
     <AppShell
@@ -196,6 +229,22 @@ export default function SessionPage() {
       subtitle={`You: ${sc.user_role}. The AI: ${sc.ai_role}.`}
       headerActions={
         <>
+          <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden" role="group" aria-label="Conversation language">
+            {["en", "ur"].map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => l !== language && setLang.mutate(l)}
+                disabled={setLang.isPending || finished}
+                aria-pressed={language === l}
+                className={`min-h-[44px] px-4 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink ${
+                  language === l ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"
+                } ${l === "ur" ? "ds-urdu-input" : ""}`}
+              >
+                {LANGUAGE_LABEL[l]}
+              </button>
+            ))}
+          </div>
           {support.synthesis && (
             <button onClick={toggleVoice} className="ds-btn-secondary" aria-pressed={voiceOn}>
               {voiceOn ? <Volume2 className="h-5 w-5" aria-hidden="true" /> : <VolumeX className="h-5 w-5" aria-hidden="true" />}
@@ -219,16 +268,16 @@ export default function SessionPage() {
             aria-label="Transcript"
           >
             {session.turns.map((t) => (
-              <TurnBubble key={t.idx} turn={t} aiName={aiName} />
+              <TurnBubble key={t.idx} turn={t} label={labelOf(t)} />
             ))}
             {waiting && (
               <p className="flex items-center gap-2 ds-meta" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                {hint.isPending ? "The coach is thinking…" : `${aiName} is replying…`}
+                {hint.isPending ? "The coach is thinking…" : `${SPEAKER_LABEL[speaker]} is replying…`}
               </p>
             )}
             {speech.listening && (
-              <p className="ds-meta italic text-right" role="status">
+              <p className={`ds-meta italic text-right ${isUrdu(speech.interim) ? "ds-urdu" : ""}`} role="status">
                 {speech.interim || "Listening…"}
               </p>
             )}
@@ -250,6 +299,15 @@ export default function SessionPage() {
             <p className="mt-4 flex items-start justify-between gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="alert">
               <span>{speech.error}</span>
               <button onClick={speech.clearError} className="ds-link shrink-0">Dismiss</button>
+            </p>
+          )}
+          {urduVoiceMissing && (
+            <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+              <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+              <span>
+                No Urdu voice is installed in this browser, so the AI&apos;s Urdu replies are shown as text only and are
+                not spoken. You can add an Urdu voice in your system&apos;s speech settings.
+              </span>
             </p>
           )}
           {timeUp && (
@@ -283,7 +341,7 @@ export default function SessionPage() {
                 }
               }}
               aria-pressed={speech.listening}
-              aria-label="Hold to talk"
+              aria-label={`Hold to talk in ${urdu ? "Urdu" : "English"}`}
               className={`relative h-28 w-28 rounded-full flex items-center justify-center text-white select-none touch-none
                 transition-colors focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ds-ink
                 disabled:bg-ds-disabled disabled:text-ds-text-2 disabled:cursor-not-allowed ${
@@ -297,10 +355,10 @@ export default function SessionPage() {
               {!support.recognition
                 ? "Microphone not available"
                 : speech.listening
-                  ? "Listening… let go to send"
+                  ? "Listening… let go when you finish"
                   : speaking
-                    ? `${aiName} is speaking. Hold to talk and interrupt.`
-                    : "Hold to talk (or hold Space)"}
+                    ? `${SPEAKER_LABEL[speaker]} is speaking. Hold to talk and interrupt.`
+                    : `Hold to talk (${urdu ? "Urdu" : "English"}), or hold Space`}
             </p>
           </div>
 
@@ -311,10 +369,13 @@ export default function SessionPage() {
               submit(draft);
             }}
           >
-            <label htmlFor="typed-answer" className="ds-label">Or type your answer</label>
+            <label htmlFor="typed-answer" className="ds-label">
+              {heard ? "What I heard: check it, edit it if needed, then press Send" : "Your answer: type, or use the microphone and check the words here"}
+            </label>
             <div className="flex flex-col sm:flex-row gap-3">
               <textarea
                 id="typed-answer"
+                ref={boxRef}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -325,9 +386,11 @@ export default function SessionPage() {
                 }}
                 rows={2}
                 maxLength={1500}
-                placeholder="Press Enter to send. Courtroom answers are short."
+                dir={urdu || isUrdu(draft) ? "rtl" : "ltr"}
+                lang={urdu ? "ur" : "en"}
+                placeholder={urdu ? "اپنا جواب یہاں لکھیں" : "Press Enter to send. Courtroom answers are short."}
                 disabled={finished || timeUp}
-                className="ds-input py-3 min-h-[76px] resize-y"
+                className={`ds-input py-3 min-h-[76px] resize-y ${urdu || isUrdu(draft) ? "ds-urdu-input" : ""} ${heard ? "border-ds-seal" : ""}`}
               />
               <button type="submit" disabled={!draft.trim() || waiting || finished || timeUp} className="ds-btn-primary sm:self-end">
                 {turn.isPending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
@@ -370,18 +433,11 @@ export default function SessionPage() {
                 <Lightbulb className="h-5 w-5" aria-hidden="true" />
                 Coach hint ({Math.max(0, session.hint_limit - session.hints_used)} left)
               </button>
-              <p className="ds-meta mt-2">A hint points to a technique. It never gives the answer.</p>
+              <p className="ds-meta mt-2">A hint points to a technique. It never gives the answer. Hints are in English.</p>
             </div>
           )}
 
-          <div className="ds-section">
-            <p className="ds-eyebrow mb-2">The case</p>
-            <ul className="space-y-2 ds-body list-disc pl-5">
-              {sc.facts.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ul>
-          </div>
+          <CaseFile file={sc.case_file} />
 
           <div className="ds-section">
             <p className="ds-eyebrow mb-2">Your goals</p>
@@ -394,7 +450,7 @@ export default function SessionPage() {
 
           <p className="flex items-start gap-2 ds-meta">
             <TriangleAlert className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{sc.review_status}. The AI plays this role from a script of invented facts.</span>
+            <span>{sc.review_status}. The AI plays this role from a file of invented facts and does not look up the law yet.</span>
           </p>
         </aside>
       </div>
@@ -402,7 +458,30 @@ export default function SessionPage() {
   );
 }
 
-function TurnBubble({ turn, aiName }) {
+function CaseFile({ file }) {
+  const blocks = [
+    ["facts", "The case"],
+    ["evidence", "Evidence"],
+    ["documents", "Documents"],
+  ].filter(([k]) => file?.[k]?.length);
+  return (
+    <>
+      {blocks.map(([k, title]) => (
+        <div key={k} className="ds-section">
+          <p className="ds-eyebrow mb-2">{title}</p>
+          <ul className="space-y-2 ds-body list-disc pl-5">
+            {file[k].map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function TurnBubble({ turn, label }) {
+  const rtl = isUrdu(turn.text);
   if (turn.speaker === "coach") {
     return (
       <div className="mx-auto max-w-[90%] p-3 rounded-ds bg-ds-review-tint text-ds-review ds-body">
@@ -415,8 +494,15 @@ function TurnBubble({ turn, aiName }) {
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
       <div className={`max-w-[88%] px-4 py-3 rounded-ds ${mine ? "bg-ds-ink text-white" : "bg-ds-paper border border-ds-rule text-ds-text"}`}>
-        <p className={`ds-eyebrow ${mine ? "text-white/70" : ""}`}>{mine ? "You" : aiName}</p>
-        <p className="ds-body whitespace-pre-wrap" style={mine ? { color: "inherit" } : undefined}>{turn.text}</p>
+        <p className={`ds-eyebrow ${mine ? "text-white/70" : ""}`}>{label}</p>
+        <p
+          className={`ds-body whitespace-pre-wrap ${rtl ? "ds-urdu" : ""}`}
+          style={mine ? { color: "inherit" } : undefined}
+          dir={rtl ? "rtl" : undefined}
+          lang={rtl ? "ur" : undefined}
+        >
+          {turn.text}
+        </p>
       </div>
     </div>
   );
