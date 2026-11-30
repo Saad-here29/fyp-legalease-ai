@@ -198,6 +198,18 @@ class Settings(BaseSettings):
     KB_SCRAPED_JUDGMENTS_METADATA_PATH: str = "./storage/kb/faiss_scraped_judgments_meta.json"
 
 
+    # ===== Practice Simulator (app/simulator) =====
+    # Its own SQLite file: simulator tables only, whatever DATABASE_URL points at.
+    SIMULATOR_DATABASE_URL: str = "sqlite:///./storage/simulator/simulator.db"
+    # Messages (not exchanges) of history sent with each turn. Short on purpose:
+    # Groq's free tier allows 8,000 tokens a minute for every AI feature.
+    SIMULATOR_HISTORY_MESSAGES: int = 8
+    SIMULATOR_TURN_MAX_TOKENS: int = 450        # reply cap per AI turn (reasoning tokens count)
+    SIMULATOR_FEEDBACK_MAX_TOKENS: int = 1300   # reply cap for the one feedback call
+    SIMULATOR_MAX_USER_TURNS: int = 30          # safety cap per session
+    SIMULATOR_MAX_INPUT_CHARS: int = 1500       # one spoken or typed answer
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

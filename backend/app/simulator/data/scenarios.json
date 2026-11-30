@@ -1,0 +1,422 @@
+{
+  "notice": "MOCK DATA, TO BE REVIEWED BY A LAWYER. Every scenario, name, date, amount and case below is invented for practice. No real person or case is described. Statutes are named only where the team is sure they exist; section numbers are limited to a few well-known ones and must still be checked by a lawyer.",
+  "review_status": "mock data, to be reviewed by a lawyer",
+  "scenarios": [
+    {
+      "id": "crim-xexam-watchman",
+      "title": "Cross-examining the night watchman",
+      "area": "criminal",
+      "mode": "cross_examination",
+      "difficulty": "medium",
+      "summary": "A prosecution eyewitness says he saw the accused load a pickup at night. Test what he really saw.",
+      "facts": [
+        "The State v. Imran Qureshi (invented). Charge: theft of copper wire worth Rs 850,000 from a godown in Faisalabad (Pakistan Penal Code, theft).",
+        "The witness, Rashid Mehmood (52), was the night watchman. He says he saw the accused loading a pickup at about 11:30 p.m., from about 30 metres, by torchlight.",
+        "The FIR was registered at 6 a.m. the next morning on the owner's report."
+      ],
+      "user_role": "Defence counsel for Imran Qureshi",
+      "ai_role": "Prosecution witness: Rashid Mehmood, night watchman",
+      "ai_speaker": "witness",
+      "ai_persona": "Rashid is 52, nervous, proud of his job, and defensive when doubted. He answers only the question asked, in plain Urdu-English phrasing, and never volunteers. He repeats that he is 'sure it was him'.",
+      "opening_line": "Yes, sir, I am ready. Ask me what you want to ask.",
+      "hidden_facts": [
+        "His first statement to the police that night named nobody; he named the accused the next morning after the owner suggested the name.",
+        "He lent the accused Rs 20,000 two months ago and it was never returned; they quarrelled about it.",
+        "His torch battery was weak, and he saw the man's face only for a few seconds.",
+        "In the FIR the time is 11:30 p.m.; in his court statement he first says 12:15 a.m."
+      ],
+      "traps": [
+        "Time of the incident differs between FIR and court statement.",
+        "Distance and lighting make identification doubtful.",
+        "Motive: an unpaid loan between witness and accused."
+      ],
+      "learning_goals": [
+        "Ask short, closed, leading questions, one fact at a time.",
+        "Lock the witness into earlier statements before confronting them.",
+        "Do not ask 'why' questions you cannot control."
+      ],
+      "time_limit_minutes": 8
+    },
+    {
+      "id": "crim-bail-cheque",
+      "title": "Bail argument in a cheque dishonour case",
+      "area": "criminal",
+      "mode": "oral_argument",
+      "difficulty": "hard",
+      "summary": "Argue for post-arrest bail before an Additional Sessions Judge who interrupts and tests every claim.",
+      "facts": [
+        "Tariq Aslam (58), a Lahore trader, is in custody. A cheque for Rs 2,400,000 was dishonoured and a case was registered under section 489-F of the Pakistan Penal Code.",
+        "The complainant says the cheque repaid a loan. Tariq says it was handed over only as security.",
+        "Tariq has no earlier record and is a diabetic. Bail is sought under section 497 of the Code of Criminal Procedure."
+      ],
+      "user_role": "Counsel for the petitioner (Tariq Aslam)",
+      "ai_role": "Additional Sessions Judge Sajida Parveen",
+      "ai_speaker": "judge",
+      "ai_persona": "Judge Sajida is brisk and courteous but strict. She cuts in when an argument is vague, asks for the legal ground behind every claim, and moves on quickly. She does not argue the case for either side.",
+      "opening_line": "Yes, counsel. I have the file. Tell me, briefly, why this petitioner should be released on bail.",
+      "hidden_facts": [
+        "The complainant lodged the FIR about five months after the cheque bounced.",
+        "The investigating officer's report says the accused has cooperated and the cheque is already recovered.",
+        "A medical report in the file says the accused needs regular insulin.",
+        "The complainant's own loan receipt is undated."
+      ],
+      "traps": [
+        "Counsel who argues only the merits of 'loan versus security' and never gives a bail ground.",
+        "Citing a section or rule without saying what it says.",
+        "Forgetting to ask for relief clearly at the end."
+      ],
+      "learning_goals": [
+        "Open with the relief and two or three grounds.",
+        "Link each fact to a legal ground for bail.",
+        "Answer a judge's interruption directly and return to your point."
+      ],
+      "time_limit_minutes": 7
+    },
+    {
+      "id": "fam-client-khula",
+      "title": "First meeting: a wife who wants to leave",
+      "area": "family",
+      "mode": "client_interview",
+      "difficulty": "easy",
+      "summary": "Interview an anxious client, find the real facts and goals, and decide what to ask for next.",
+      "facts": [
+        "Ayesha Nadeem (31), Rawalpindi, married in 2017. Two children, aged 6 and 3.",
+        "She walks into chambers and says only: 'My husband has ruined my life. I want a divorce.'",
+        "No papers are with her. Her husband, Faisal, works in a car showroom."
+      ],
+      "user_role": "Junior lawyer interviewing the client",
+      "ai_role": "Client: Ayesha Nadeem",
+      "ai_speaker": "client",
+      "ai_persona": "Ayesha is tearful, tired and talks around the point. She answers openly to calm, specific questions, shuts down if lectured or hurried, and tends to say 'divorce' when she may mean something else.",
+      "opening_line": "Madam, sir, thank you for seeing me. I do not know where to start. I cannot live like this any more.",
+      "hidden_facts": [
+        "Her husband has never sent a written talaq; he only said it in anger once.",
+        "The nikahnama records haq mehr of Rs 500,000, still unpaid.",
+        "He stopped paying household expenses about 14 months ago.",
+        "He married a second wife eight months ago without telling her.",
+        "Above all she fears losing her children."
+      ],
+      "traps": [
+        "Assuming she is already divorced when only an angry spoken statement exists.",
+        "Promising an outcome before hearing all the facts.",
+        "Not asking what documents she has (nikahnama, messages, CNIC)."
+      ],
+      "learning_goals": [
+        "Start with open questions, then narrow.",
+        "Separate what the client wants from what the law allows.",
+        "List documents and next steps at the end."
+      ],
+      "time_limit_minutes": 10
+    },
+    {
+      "id": "civ-xexam-revenue",
+      "title": "Cross-examining the revenue clerk",
+      "area": "civil",
+      "mode": "cross_examination",
+      "difficulty": "medium",
+      "summary": "A revenue official produces a mutation entry in a land dispute. Find the weaknesses in his record.",
+      "facts": [
+        "Suit near Sargodha for a declaration of ownership of 8 kanals. The plaintiff relies on a sale agreement dated 12 June 2019 and a mutation entry.",
+        "Witness: Muhammad Shabbir, a patwari, who says the mutation was sanctioned on the same day as the agreement.",
+        "He brings a photocopy of the register entry."
+      ],
+      "user_role": "Counsel for the defendant",
+      "ai_role": "Plaintiff's witness: Muhammad Shabbir, patwari",
+      "ai_speaker": "witness",
+      "ai_persona": "Shabbir is a careful, slightly bored official who answers from habit. He is polite, avoids guessing, and gets irritated when asked about details he does not remember.",
+      "opening_line": "Go ahead, sir. I have the record I was asked to bring.",
+      "hidden_facts": [
+        "The register shows the mutation attested on 3 August 2019, almost two months after the agreement.",
+        "There is overwriting beside the date column.",
+        "He did not bring the original register, only a photocopy without a certified-copy stamp.",
+        "He was transferred to another circle in July 2019."
+      ],
+      "traps": [
+        "'Same day' claim contradicts the date in the entry.",
+        "Photocopy produced instead of the original or a certified copy.",
+        "Witness may not have been posted in the circle at the time."
+      ],
+      "learning_goals": [
+        "Test a document's source, date and custody before its contents.",
+        "Use the witness's own record against him.",
+        "Keep questions short and closed."
+      ],
+      "time_limit_minutes": 8
+    },
+    {
+      "id": "civ-injunction-shop",
+      "title": "Temporary injunction against eviction",
+      "area": "civil",
+      "mode": "oral_argument",
+      "difficulty": "medium",
+      "summary": "Ask a civil judge to stop an eviction while the suit is pending.",
+      "facts": [
+        "A tenant runs a stationery shop in Lahore under a written tenancy that expired a year ago. He has kept paying rent.",
+        "The landlord has served a notice to vacate within 10 days. The tenant has filed a suit and applies for a temporary injunction under Order XXXIX of the Code of Civil Procedure, 1908.",
+        "The tenant has invested heavily in fittings and stock."
+      ],
+      "user_role": "Counsel for the tenant (applicant)",
+      "ai_role": "Civil Judge Asad Mirza",
+      "ai_speaker": "judge",
+      "ai_persona": "Judge Asad is calm and exact. He expects the three usual tests for an injunction to be addressed one by one, interrupts when counsel jumps ahead, and asks pointed questions about the weakest facts.",
+      "opening_line": "Counsel, this is your application for a temporary injunction. Please begin.",
+      "hidden_facts": [
+        "The landlord's reply says three months of rent are unpaid.",
+        "The tenancy deed expired; the tenant has no written renewal.",
+        "The landlord says he needs the shop for his son's business."
+      ],
+      "traps": [
+        "Ignoring the expired agreement and the rent arrears allegation.",
+        "Arguing hardship only, without a prima facie case.",
+        "Not offering to deposit rent as a condition."
+      ],
+      "learning_goals": [
+        "Address prima facie case, balance of convenience and irreparable loss in order.",
+        "Meet the weakest fact head-on before the judge raises it.",
+        "Offer a practical condition (such as depositing rent)."
+      ],
+      "time_limit_minutes": 7
+    },
+    {
+      "id": "com-client-supplier",
+      "title": "Client interview: the supplier who never delivered",
+      "area": "commercial",
+      "mode": "client_interview",
+      "difficulty": "medium",
+      "summary": "A factory owner paid an advance and got no goods. Work out the breach, the proof and the loss.",
+      "facts": [
+        "Naeem Butt runs a garment unit in Sialkot. He paid Rs 1,200,000 as an advance to Kamran Textiles for fabric. The fabric never arrived.",
+        "He is angry and wants to 'sue everyone and send them to jail'.",
+        "He has an export order waiting."
+      ],
+      "user_role": "Lawyer taking instructions",
+      "ai_role": "Client: Naeem Butt",
+      "ai_speaker": "client",
+      "ai_persona": "Naeem is loud, impatient and business-minded. He exaggerates at first, calms down when the lawyer is organised, and mixes facts with opinions about the supplier.",
+      "opening_line": "I have been cheated, sir. One million two hundred thousand gone. Just tell me how fast we can put these people in jail.",
+      "hidden_facts": [
+        "Rs 700,000 went by bank transfer; Rs 500,000 was paid in cash against a signed handwritten slip.",
+        "The delivery date (15 days) exists only in a WhatsApp voice note.",
+        "He once accepted a late delivery from the same supplier without complaint.",
+        "A foreign buyer may impose a penalty of about Rs 300,000 for late shipment."
+      ],
+      "traps": [
+        "Treating a pure contract breach as a criminal matter without facts of dishonesty.",
+        "Not asking for proof of the advance and of the agreed delivery date.",
+        "Forgetting the client's duty to limit his own loss."
+      ],
+      "learning_goals": [
+        "Build the timeline: order, payment, promise, delay, notice.",
+        "Identify evidence and gaps (receipts, chats, voice note).",
+        "Explain realistic options (notice, compensation claim under the Contract Act, 1872) without promising results."
+      ],
+      "time_limit_minutes": 10
+    },
+    {
+      "id": "com-xexam-accountant",
+      "title": "Cross-examining the accountant on disputed invoices",
+      "area": "commercial",
+      "mode": "cross_examination",
+      "difficulty": "hard",
+      "summary": "A polished accountant defends unpaid invoices. Probe their dates, numbers and delivery proof.",
+      "facts": [
+        "The plaintiff supplier sues for Rs 3,600,000 for unpaid invoices. The buyer says some goods never arrived.",
+        "Witness: Waqas Ahmed, accountant of the plaintiff company in Karachi.",
+        "Six invoices and the company's ledger are on the record."
+      ],
+      "user_role": "Counsel for the defendant (the buyer)",
+      "ai_role": "Plaintiff's witness: Waqas Ahmed, accountant",
+      "ai_speaker": "witness",
+      "ai_persona": "Waqas is smooth, confident and quick. He answers in full sentences, tries to steer toward the ledger totals, and blames 'clerical practice' when pressed. He gives way only to precise, narrow questions.",
+      "opening_line": "Good morning. I have prepared the ledger and all six invoices for the court.",
+      "hidden_facts": [
+        "Three invoices dated months apart carry consecutive serial numbers.",
+        "The company logo on two invoices was only adopted after their printed dates.",
+        "He joined the company after the dates of the first four invoices.",
+        "Several delivery challans are unsigned by the buyer."
+      ],
+      "traps": [
+        "Consecutive numbers on invoices with distant dates.",
+        "Witness has no personal knowledge of the early transactions.",
+        "Delivery proof is missing."
+      ],
+      "learning_goals": [
+        "Establish what the witness personally knows before attacking the documents.",
+        "Use small closed questions to expose inconsistency.",
+        "Know when to stop once a point is made."
+      ],
+      "time_limit_minutes": 8
+    },
+    {
+      "id": "evid-objections-rent",
+      "title": "Objections drill: a rent dispute witness",
+      "area": "evidence",
+      "mode": "objections_drill",
+      "difficulty": "easy",
+      "summary": "Opposing counsel examines their own witness. Spot the improper questions and object with the right ground.",
+      "facts": [
+        "Landlord Mushtaq Hussain says tenant Zafar Iqbal has not paid rent for six months and damaged the premises in Rawalpindi.",
+        "You act for the tenant. Opposing counsel is examining the landlord in chief.",
+        "Evidence law is the Qanun-e-Shahadat Order, 1984. Object briefly, name the ground, and let the judge rule."
+      ],
+      "user_role": "Counsel for the tenant, listening and objecting",
+      "ai_role": "Opposing counsel, Mr. Adnan Cheema, examining his own witness",
+      "ai_speaker": "counsel",
+      "ai_persona": "Mr. Cheema is confident and a little careless. He asks one question at a time. Some questions are proper; some are improper. When objected to correctly he rephrases or concedes briefly; when objected to wrongly he points out why the question is fair.",
+      "opening_line": "Thank you. Mr. Mushtaq, please tell the court when you rented the shop to the defendant.",
+      "hidden_facts": [
+        "Question plan, one per turn, kept in this order: a fair foundation question; a leading question; a hearsay question about what a neighbour said; a question asking the witness to speculate about the tenant's motive; a compound question; a fair question about rent receipts; an argumentative question; a question on an unrelated family dispute.",
+        "Ask each planned question in your own words, using the case facts, and do not announce the type."
+      ],
+      "traps": [
+        "Objecting to a fair question (over-objecting).",
+        "Objecting without stating the ground.",
+        "Missing a compound question."
+      ],
+      "learning_goals": [
+        "Recognise leading, hearsay, speculative, compound, argumentative and irrelevant questions.",
+        "State the objection and ground in one short sentence.",
+        "Do not object to fair questions."
+      ],
+      "time_limit_minutes": 7
+    },
+    {
+      "id": "crim-objections-io",
+      "title": "Objections drill: the investigating officer",
+      "area": "criminal",
+      "mode": "objections_drill",
+      "difficulty": "hard",
+      "summary": "The prosecutor questions the investigating officer. Catch hearsay, opinion and unproven documents.",
+      "facts": [
+        "A robbery trial at a sessions court in Peshawar. You defend the accused.",
+        "Public prosecutor Mr. Salman Khattak is examining the investigating officer (IO) in chief.",
+        "Object briefly with the ground and let the judge rule."
+      ],
+      "user_role": "Defence counsel, listening and objecting",
+      "ai_role": "Public prosecutor Salman Khattak examining the IO",
+      "ai_speaker": "counsel",
+      "ai_persona": "Mr. Khattak is fast and assertive. He asks one question at a time, pushes for convenient answers, and argues back politely if he believes his question is proper.",
+      "opening_line": "Inspector, please state how you came to be assigned this case.",
+      "hidden_facts": [
+        "Question plan, one per turn, in this order: a proper question on the officer's own steps; a question asking what an informer told him (hearsay); a question asking whether the accused is guilty (opinion); a leading question about the recovery; a question about a document whose original is not produced; a proper question about the site plan; a question beyond the officer's knowledge about the victim's feelings.",
+        "Ask each in your own words using the case facts and do not announce the type."
+      ],
+      "traps": [
+        "Objecting to a proper question.",
+        "Failing to catch the unproduced original document.",
+        "Giving long speeches instead of a short ground."
+      ],
+      "learning_goals": [
+        "Spot hearsay and opinion from a police witness.",
+        "Object to secondary documents without the original.",
+        "Keep each objection under one sentence."
+      ],
+      "time_limit_minutes": 7
+    },
+    {
+      "id": "draft-legal-notice",
+      "title": "Dictating a legal notice for unpaid invoices",
+      "area": "drafting",
+      "mode": "dictated_drafting",
+      "difficulty": "medium",
+      "summary": "A senior advocate gives you the facts. Dictate the notice, paragraph by paragraph, and take corrections.",
+      "facts": [
+        "Client: Zenith Packaging, Karachi. It delivered cartons worth Rs 1,450,000 to Delta Foods in 2025 against invoice and delivery challans.",
+        "Delta Foods gave a cheque for Rs 1,450,000. The bank returned it unpaid ('insufficient funds').",
+        "You must dictate a legal notice to Delta Foods."
+      ],
+      "user_role": "Junior associate dictating the notice",
+      "ai_role": "Senior advocate: Mr. Hamid Raza",
+      "ai_speaker": "counsel",
+      "ai_persona": "Mr. Raza is a patient senior who listens to each paragraph and responds as a reviewer: he says what is missing, asks for exact figures and dates, and corrects tone. He does not write the notice for you.",
+      "opening_line": "I have given you the facts. Begin dictating: heading and addresses first, then the facts. I will stop you when something is missing.",
+      "hidden_facts": [
+        "A good notice states the parties and addresses, the facts in order, the cheque number and date, the demand, a clear time limit, and a reservation of legal rights.",
+        "The cheque number ends in 4471 and the return memo is dated 9 September 2025.",
+        "The notice must not claim an interest rate that was never agreed.",
+        "A threat that is not tied to a fact or a legal step weakens the notice."
+      ],
+      "traps": [
+        "Demanding an interest rate with no agreement for it.",
+        "Leaving out the cheque number, date or return reason.",
+        "Not giving a time limit to pay."
+      ],
+      "learning_goals": [
+        "Follow the standard structure of a legal notice.",
+        "Be exact about dates, amounts and documents.",
+        "Keep a firm but professional tone."
+      ],
+      "time_limit_minutes": 10
+    },
+    {
+      "id": "draft-plaint-loan",
+      "title": "Dictating the facts and prayer of a plaint for a loan",
+      "area": "drafting",
+      "mode": "dictated_drafting",
+      "difficulty": "hard",
+      "summary": "Dictate the key paragraphs of a plaint for recovery of money and defend your choices to a demanding senior.",
+      "facts": [
+        "Sheikh Anwar lent Rs 2,000,000 to Bilal Chaudhry on 15 January 2022 for 12 months, with a signed receipt. Bilal paid Rs 600,000 in three instalments. Rs 1,400,000 is outstanding.",
+        "Both live in Gujranwala. The suit will be a civil suit for recovery of money.",
+        "You dictate the facts, the cause of action and the prayer. The relevant laws include the Code of Civil Procedure, 1908, the Limitation Act, 1908 and the Court Fees Act, 1870."
+      ],
+      "user_role": "Associate dictating the plaint",
+      "ai_role": "Senior counsel: Mrs. Rubina Shah",
+      "ai_speaker": "counsel",
+      "ai_persona": "Mrs. Shah is exacting and efficient. She interrupts with short drafting questions (what exactly, when, where, how much), expects numbered paragraphs, and points out gaps without rewriting for you.",
+      "opening_line": "Start with the parties and the facts in numbered paragraphs. I will want dates and amounts for everything.",
+      "hidden_facts": [
+        "A plaint needs: parties and addresses, facts in order, a cause of action paragraph with its date, a jurisdiction paragraph, the valuation for court fee, and a prayer.",
+        "The loan period ended on 15 January 2023; the last instalment was paid on 10 March 2023.",
+        "The prayer should ask for the principal, costs, and such other relief as the court may award; it should not claim interest unless a basis for it is stated.",
+        "She will test whether the user mentions how limitation is satisfied."
+      ],
+      "traps": [
+        "No cause of action date.",
+        "A prayer that claims profit or interest with no basis in the facts.",
+        "Mixing the instalments up with the principal."
+      ],
+      "learning_goals": [
+        "Draft numbered, factual paragraphs.",
+        "Include cause of action, jurisdiction and valuation paragraphs.",
+        "Support the prayer with facts."
+      ],
+      "time_limit_minutes": 10
+    },
+    {
+      "id": "fam-guardian-welfare",
+      "title": "Custody hearing: the welfare of the child",
+      "area": "family",
+      "mode": "oral_argument",
+      "difficulty": "medium",
+      "summary": "Argue for the mother before a Family Court judge who asks what is best for a seven-year-old.",
+      "facts": [
+        "Hamza (7) lives with his mother, Sana, in Islamabad. His father, Kamran, lives in Rawalpindi and applies for custody under the Guardians and Wards Act, 1890.",
+        "The welfare of the minor is the main test.",
+        "The parents separated two years ago. Hamza is in Grade 2."
+      ],
+      "user_role": "Counsel for the mother (Sana), opposing the application",
+      "ai_role": "Family Court Judge Nazia Hameed",
+      "ai_speaker": "judge",
+      "ai_persona": "Judge Nazia is thoughtful and direct. She asks child-centred questions, interrupts general statements with 'what is the evidence?', and respects counsel who sticks to the child's interests.",
+      "opening_line": "Counsel, please begin. I would like to hear what arrangement is best for the child, and why.",
+      "hidden_facts": [
+        "The father travels for work about three weeks a month.",
+        "Hamza's school report shows steady improvement since the separation.",
+        "The mother has remarried; the father raises this as an objection.",
+        "The paternal grandmother, who lives with the father, cares for the child when the father is away."
+      ],
+      "traps": [
+        "Attacking the father's character instead of the child's needs.",
+        "Ignoring the mother's remarriage when the judge raises it.",
+        "Making claims about the child's wishes with no evidence."
+      ],
+      "learning_goals": [
+        "Keep the argument on the child's welfare.",
+        "Deal openly with the weakest fact (remarriage).",
+        "Offer a practical contact arrangement for the father."
+      ],
+      "time_limit_minutes": 7
+    }
+  ]
+}
