@@ -6,6 +6,7 @@
 @import "@fontsource/noto-nastaliq-urdu/arabic-400.css";
 @import "@fontsource/noto-nastaliq-urdu/arabic-600.css";
 
+.ds-urdu.ds-urdu,
 .ds-urdu {
   font-family: "Noto Nastaliq Urdu", "IBM Plex Sans", serif;
   direction: rtl;
@@ -19,7 +20,14 @@
   word-spacing: 0.05em;
 }
 
-.ds-urdu-input {
+/* The app's .ds-body / .ds-meta classes set a font and a line height of their own;
+   doubling the class makes this rule win without !important. */
+.ds-urdu.ds-urdu {
+  font-family: "Noto Nastaliq Urdu", "IBM Plex Sans", serif;
+  line-height: 2.4;
+}
+
+.ds-urdu-input.ds-urdu-input {
   font-family: "Noto Nastaliq Urdu", "IBM Plex Sans", serif;
   line-height: 2.2;
 }
