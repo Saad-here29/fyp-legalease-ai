@@ -173,17 +173,17 @@ def session_stats(user_texts: list[str], hints_used: int, duration_seconds: int 
 
 def progress(sessions: list[dict[str, Any]], scenarios_total: int) -> dict[str, Any]:
     """Aggregate a user's ended sessions (oldest first). Each item:
-    {id, scenario_id, title, area, mode, difficulty, ended_at, overall, scores, user_turns,
+    {id, scenario_id, title, topic, mode, difficulty, ended_at, overall, scores, user_turns,
     hints_used, seconds}. Sessions without a score count as practised but not scored."""
     scored = [s for s in sessions if s.get("overall") is not None]
     per_criterion: dict[str, list[int]] = defaultdict(list)
-    by_area: dict[str, list[float]] = defaultdict(list)
+    by_topic: dict[str, list[float]] = defaultdict(list)
     by_mode: dict[str, list[float]] = defaultdict(list)
     for s in scored:
         for k, v in (s.get("scores") or {}).items():
             if k in CRITERIA and v is not None:
                 per_criterion[k].append(v)
-        by_area[s["area"]].append(s["overall"])
+        by_topic[s["topic"]].append(s["overall"])
         by_mode[s["mode"]].append(s["overall"])
     avg_crit = {k: round(mean(v), 1) for k, v in per_criterion.items()}
     weakest = min(avg_crit, key=avg_crit.get) if avg_crit else None
@@ -200,7 +200,7 @@ def progress(sessions: list[dict[str, Any]], scenarios_total: int) -> dict[str, 
         "criteria_average": avg_crit,
         "weakest_criterion": weakest,
         "strongest_criterion": strongest,
-        "by_area": {k: round(mean(v), 1) for k, v in by_area.items()},
+        "by_topic": {k: round(mean(v), 1) for k, v in by_topic.items()},
         "by_mode": {k: round(mean(v), 1) for k, v in by_mode.items()},
         "minutes_practised": round(sum(s.get("seconds") or 0 for s in sessions) / 60, 1),
         "hints_used": sum(s.get("hints_used") or 0 for s in sessions),
@@ -211,7 +211,7 @@ def progress(sessions: list[dict[str, Any]], scenarios_total: int) -> dict[str, 
             for s in scored[-20:]
         ],
         "recent": [
-            {"id": s["id"], "title": s["title"], "area": s["area"], "mode": s["mode"],
+            {"id": s["id"], "title": s["title"], "topic": s["topic"], "mode": s["mode"],
              "difficulty": s["difficulty"], "ended_at": s["ended_at"], "overall": s["overall"]}
             for s in reversed(sessions[-10:])
         ],

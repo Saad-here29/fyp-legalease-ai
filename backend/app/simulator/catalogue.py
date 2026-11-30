@@ -1,9 +1,20 @@
-"""The scenario catalogue: invented mock data in data/scenarios.json.
+"""The scenario catalogue: invented FAMILY-LAW mock data in data/scenarios.json.
 
-Only the PUBLIC fields ever leave the server. The persona, the hidden facts
-and the traps stay on the server: they are the AI's secrets, and the
-feedback call uses them to say what the user missed.
-"""
+Each scenario is built so that a later version can ground it in the knowledge
+base:
+
+    case_file         facts, evidence list, documents (what exists in the case)
+    fact_sheet        what the client or witness (or the judge, from the file)
+                      knows: "known" may be said, "hidden" only when asked well.
+                      The AI answers ONLY from it, else "I don't remember".
+    opposing_theory   the other side's case theory and argument points
+    expected_points   issues to raise, questions to ask, laws to cite (scoring)
+    retrieval_hints   search phrases a later version will send to the knowledge
+                      base. UNUSED today (see app/simulator/grounding.py)
+
+Only the PUBLIC fields ever leave the server. The persona, the fact sheet, the
+opposing theory and the expected points stay on the server while a session
+runs; the expected points are shown in the feedback report afterwards."""
 
 from __future__ import annotations
 
@@ -16,28 +27,41 @@ from app.core.exceptions import NotFound
 
 DATA_FILE = Path(__file__).parent / "data" / "scenarios.json"
 
-AREAS = ("civil", "criminal", "commercial", "family", "evidence", "drafting")
-MODES = ("cross_examination", "oral_argument", "client_interview", "objections_drill", "dictated_drafting")
-DIFFICULTIES = ("easy", "medium", "hard")
-SPEAKERS = ("judge", "witness", "client", "counsel")
-
-REQUIRED = (
-    "id", "title", "area", "mode", "difficulty", "summary", "facts", "user_role", "ai_role",
-    "ai_speaker", "ai_persona", "opening_line", "hidden_facts", "traps", "learning_goals",
-    "time_limit_minutes",
-)
-PUBLIC = (
-    "id", "title", "area", "mode", "difficulty", "summary", "facts", "user_role", "ai_role",
-    "ai_speaker", "opening_line", "learning_goals", "time_limit_minutes",
-)
-
+TOPIC_LABELS = {
+    "khula_dissolution": "Khula and dissolution",
+    "maintenance": "Maintenance",
+    "custody_guardianship": "Custody and guardianship",
+    "dower_dowry": "Dower and dowry",
+    "talaq": "Talaq procedure",
+    "second_marriage": "Second marriage",
+    "inheritance": "Inheritance",
+}
+TOPICS = tuple(TOPIC_LABELS)
 MODE_LABELS = {
+    "client_interview": "Client interview",
     "cross_examination": "Cross-examination",
     "oral_argument": "Oral argument before a judge",
-    "client_interview": "Client interview",
-    "objections_drill": "Objections drill",
-    "dictated_drafting": "Dictated drafting",
 }
+MODES = tuple(MODE_LABELS)
+DIFFICULTIES = ("easy", "medium", "hard")
+SPEAKERS = ("judge", "witness", "client", "counsel")
+LANGUAGES = ("en", "ur")
+
+REQUIRED = (
+    "id", "title", "topic", "mode", "difficulty", "summary", "user_role", "ai_role", "ai_speaker",
+    "opening_line", "opening_line_ur", "time_limit_minutes", "user_sees", "case_file", "fact_sheet",
+    "opposing_theory", "expected_points", "learning_goals", "retrieval_hints",
+)
+NESTED = {
+    "case_file": ("facts", "evidence", "documents"),
+    "fact_sheet": ("known", "hidden"),
+    "opposing_theory": ("theory", "argument_points", "weak_spots"),
+    "expected_points": ("issues_to_raise", "questions_to_ask", "laws_to_cite"),
+}
+PUBLIC = (
+    "id", "title", "topic", "mode", "difficulty", "summary", "user_role", "ai_role", "ai_speaker",
+    "opening_line", "learning_goals", "time_limit_minutes",
+)
 
 
 @lru_cache
@@ -51,10 +75,16 @@ def _load() -> dict[str, Any]:
         if s["id"] in seen:
             raise ValueError(f"duplicate scenario id {s['id']!r}")
         seen.add(s["id"])
-        for key, allowed in (("area", AREAS), ("mode", MODES), ("difficulty", DIFFICULTIES),
+        for key, allowed in (("topic", TOPICS), ("mode", MODES), ("difficulty", DIFFICULTIES),
                              ("ai_speaker", SPEAKERS)):
             if s[key] not in allowed:
                 raise ValueError(f"scenario {s['id']!r}: {key}={s[key]!r} is not one of {allowed}")
+        for block, keys in NESTED.items():
+            bad = [k for k in keys if k not in s[block]]
+            if bad:
+                raise ValueError(f"scenario {s['id']!r}: {block} is missing {bad}")
+        if not set(s["user_sees"]) <= set(NESTED["case_file"]):
+            raise ValueError(f"scenario {s['id']!r}: user_sees must name case_file keys")
     return data
 
 
@@ -73,19 +103,33 @@ def get(scenario_id: str) -> dict[str, Any]:
     raise NotFound("Scenario not found.", hint="Pick a scenario from the library.")
 
 
+def opening_line(s: dict[str, Any], language: str) -> str:
+    return s["opening_line_ur"] if language == "ur" else s["opening_line"]
+
+
 def public(s: dict[str, Any]) -> dict[str, Any]:
+    """What the user may see before and during a session. Of the case file only
+    the parts named in user_sees (in an interview the client has not shown you her
+    papers yet)."""
     out = {k: s[k] for k in PUBLIC}
+    out["topic_label"] = TOPIC_LABELS[s["topic"]]
     out["mode_label"] = MODE_LABELS[s["mode"]]
+    out["case_file"] = {k: s["case_file"][k] for k in s["user_sees"]}
     out["review_status"] = notice()
     return out
 
 
-def search(area: str | None = None, mode: str | None = None, difficulty: str | None = None,
+def reveal(s: dict[str, Any]) -> dict[str, Any]:
+    """What is shown only AFTER a session ends, in the feedback report."""
+    return {"expected_points": s["expected_points"], "case_file": s["case_file"]}
+
+
+def search(topic: str | None = None, mode: str | None = None, difficulty: str | None = None,
            q: str | None = None) -> list[dict[str, Any]]:
     needle = (q or "").strip().lower()
     out = []
     for s in all_scenarios():
-        if area and s["area"] != area:
+        if topic and s["topic"] != topic:
             continue
         if mode and s["mode"] != mode:
             continue

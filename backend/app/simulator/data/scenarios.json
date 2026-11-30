@@ -1,422 +1,577 @@
 {
-  "notice": "MOCK DATA, TO BE REVIEWED BY A LAWYER. Every scenario, name, date, amount and case below is invented for practice. No real person or case is described. Statutes are named only where the team is sure they exist; section numbers are limited to a few well-known ones and must still be checked by a lawyer.",
+  "notice": "MOCK DATA, TO BE REVIEWED BY A LAWYER. Every scenario, name, date, amount and case is invented for practice. No real person or case is described. Laws are named only where the team believes they exist; section numbers are limited to a few and every one of them, and every Urdu line, still has to be checked by a lawyer. The 'retrieval_hints' fields are not used yet: they mark where a later version will fetch laws and judgments from the knowledge base.",
   "review_status": "mock data, to be reviewed by a lawyer",
   "scenarios": [
     {
-      "id": "crim-xexam-watchman",
-      "title": "Cross-examining the night watchman",
-      "area": "criminal",
-      "mode": "cross_examination",
-      "difficulty": "medium",
-      "summary": "A prosecution eyewitness says he saw the accused load a pickup at night. Test what he really saw.",
-      "facts": [
-        "The State v. Imran Qureshi (invented). Charge: theft of copper wire worth Rs 850,000 from a godown in Faisalabad (Pakistan Penal Code, theft).",
-        "The witness, Rashid Mehmood (52), was the night watchman. He says he saw the accused loading a pickup at about 11:30 p.m., from about 30 metres, by torchlight.",
-        "The FIR was registered at 6 a.m. the next morning on the owner's report."
-      ],
-      "user_role": "Defence counsel for Imran Qureshi",
-      "ai_role": "Prosecution witness: Rashid Mehmood, night watchman",
-      "ai_speaker": "witness",
-      "ai_persona": "Rashid is 52, nervous, proud of his job, and defensive when doubted. He answers only the question asked, in plain Urdu-English phrasing, and never volunteers. He repeats that he is 'sure it was him'.",
-      "opening_line": "Yes, sir, I am ready. Ask me what you want to ask.",
-      "hidden_facts": [
-        "His first statement to the police that night named nobody; he named the accused the next morning after the owner suggested the name.",
-        "He lent the accused Rs 20,000 two months ago and it was never returned; they quarrelled about it.",
-        "His torch battery was weak, and he saw the man's face only for a few seconds.",
-        "In the FIR the time is 11:30 p.m.; in his court statement he first says 12:15 a.m."
-      ],
-      "traps": [
-        "Time of the incident differs between FIR and court statement.",
-        "Distance and lighting make identification doubtful.",
-        "Motive: an unpaid loan between witness and accused."
-      ],
-      "learning_goals": [
-        "Ask short, closed, leading questions, one fact at a time.",
-        "Lock the witness into earlier statements before confronting them.",
-        "Do not ask 'why' questions you cannot control."
-      ],
-      "time_limit_minutes": 8
-    },
-    {
-      "id": "crim-bail-cheque",
-      "title": "Bail argument in a cheque dishonour case",
-      "area": "criminal",
-      "mode": "oral_argument",
-      "difficulty": "hard",
-      "summary": "Argue for post-arrest bail before an Additional Sessions Judge who interrupts and tests every claim.",
-      "facts": [
-        "Tariq Aslam (58), a Lahore trader, is in custody. A cheque for Rs 2,400,000 was dishonoured and a case was registered under section 489-F of the Pakistan Penal Code.",
-        "The complainant says the cheque repaid a loan. Tariq says it was handed over only as security.",
-        "Tariq has no earlier record and is a diabetic. Bail is sought under section 497 of the Code of Criminal Procedure."
-      ],
-      "user_role": "Counsel for the petitioner (Tariq Aslam)",
-      "ai_role": "Additional Sessions Judge Sajida Parveen",
-      "ai_speaker": "judge",
-      "ai_persona": "Judge Sajida is brisk and courteous but strict. She cuts in when an argument is vague, asks for the legal ground behind every claim, and moves on quickly. She does not argue the case for either side.",
-      "opening_line": "Yes, counsel. I have the file. Tell me, briefly, why this petitioner should be released on bail.",
-      "hidden_facts": [
-        "The complainant lodged the FIR about five months after the cheque bounced.",
-        "The investigating officer's report says the accused has cooperated and the cheque is already recovered.",
-        "A medical report in the file says the accused needs regular insulin.",
-        "The complainant's own loan receipt is undated."
-      ],
-      "traps": [
-        "Counsel who argues only the merits of 'loan versus security' and never gives a bail ground.",
-        "Citing a section or rule without saying what it says.",
-        "Forgetting to ask for relief clearly at the end."
-      ],
-      "learning_goals": [
-        "Open with the relief and two or three grounds.",
-        "Link each fact to a legal ground for bail.",
-        "Answer a judge's interruption directly and return to your point."
-      ],
-      "time_limit_minutes": 7
-    },
-    {
-      "id": "fam-client-khula",
+      "id": "fam-khula-interview",
       "title": "First meeting: a wife who wants to leave",
-      "area": "family",
+      "topic": "khula_dissolution",
       "mode": "client_interview",
       "difficulty": "easy",
-      "summary": "Interview an anxious client, find the real facts and goals, and decide what to ask for next.",
-      "facts": [
-        "Ayesha Nadeem (31), Rawalpindi, married in 2017. Two children, aged 6 and 3.",
-        "She walks into chambers and says only: 'My husband has ruined my life. I want a divorce.'",
-        "No papers are with her. Her husband, Faisal, works in a car showroom."
-      ],
-      "user_role": "Junior lawyer interviewing the client",
+      "summary": "An anxious client says she 'wants out'. Find the real facts and goals before advising.",
+      "user_role": "Junior lawyer taking instructions",
       "ai_role": "Client: Ayesha Nadeem",
       "ai_speaker": "client",
-      "ai_persona": "Ayesha is tearful, tired and talks around the point. She answers openly to calm, specific questions, shuts down if lectured or hurried, and tends to say 'divorce' when she may mean something else.",
-      "opening_line": "Madam, sir, thank you for seeing me. I do not know where to start. I cannot live like this any more.",
-      "hidden_facts": [
-        "Her husband has never sent a written talaq; he only said it in anger once.",
-        "The nikahnama records haq mehr of Rs 500,000, still unpaid.",
-        "He stopped paying household expenses about 14 months ago.",
-        "He married a second wife eight months ago without telling her.",
-        "Above all she fears losing her children."
-      ],
-      "traps": [
-        "Assuming she is already divorced when only an angry spoken statement exists.",
-        "Promising an outcome before hearing all the facts.",
-        "Not asking what documents she has (nikahnama, messages, CNIC)."
-      ],
-      "learning_goals": [
-        "Start with open questions, then narrow.",
-        "Separate what the client wants from what the law allows.",
-        "List documents and next steps at the end."
-      ],
-      "time_limit_minutes": 10
+      "opening_line": "Thank you for seeing me. I cannot continue this marriage. Please tell me what I can do.",
+      "opening_line_ur": "آپ کا شکریہ کہ آپ نے وقت دیا۔ میں اس شادی کو مزید نہیں چلا سکتی۔ مجھے بتائیں کہ میں کیا کر سکتی ہوں۔",
+      "time_limit_minutes": 10,
+      "user_sees": ["facts"],
+      "case_file": {
+        "facts": [
+          "Ayesha Nadeem (31), Rawalpindi, married Faisal Nadeem in 2017. Two children: Hamza (6) and Maryam (3).",
+          "She comes to chambers and says she wants to end the marriage. She has brought no papers."
+        ],
+        "evidence": ["WhatsApp messages in which Faisal refuses to send money", "Her CNIC"],
+        "documents": ["Nikahnama (original with her mother)", "A dowry list signed by both families"]
+      },
+      "fact_sheet": {
+        "known": [
+          "Married in 2017; her husband works at a car showroom.",
+          "She has lived with her parents for four months, with both children.",
+          "She does not want to go back to him and wants to keep the children."
+        ],
+        "hidden": [
+          "The nikahnama records haq mehr of Rs 500,000, never paid.",
+          "Her husband stopped giving household money about 14 months ago.",
+          "He married a second wife eight months ago and did not tell her.",
+          "He once said the word talaq in anger; no written notice was ever sent.",
+          "She is most afraid of losing the children."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says she left without reason and has no ground to end the marriage.",
+        "argument_points": ["She left the house of her own will.", "He has always supported the family.", "The couple can still reconcile."],
+        "weak_spots": ["He stopped maintenance.", "He remarried without telling her."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["What the client really wants: khula, dissolution on a ground, maintenance, or all of these", "Whether any talaq was properly given", "Custody of the children"],
+        "questions_to_ask": ["What does the nikahnama say about haq mehr?", "Has he paid maintenance, and when did it stop?", "Has he married again?", "Was any written talaq ever sent?", "Where are the children living?", "Which documents does she have?"],
+        "laws_to_cite": ["Dissolution of Muslim Marriages Act, 1939", "Muslim Family Laws Ordinance, 1961", "West Pakistan Family Courts Act, 1964"]
+      },
+      "learning_goals": ["Start with open questions, then narrow", "Separate what the client wants from what the law allows", "End with documents and next steps"],
+      "retrieval_hints": ["khula dissolution of marriage return of dower", "talaq notice effective"]
     },
     {
-      "id": "civ-xexam-revenue",
-      "title": "Cross-examining the revenue clerk",
-      "area": "civil",
-      "mode": "cross_examination",
-      "difficulty": "medium",
-      "summary": "A revenue official produces a mutation entry in a land dispute. Find the weaknesses in his record.",
-      "facts": [
-        "Suit near Sargodha for a declaration of ownership of 8 kanals. The plaintiff relies on a sale agreement dated 12 June 2019 and a mutation entry.",
-        "Witness: Muhammad Shabbir, a patwari, who says the mutation was sanctioned on the same day as the agreement.",
-        "He brings a photocopy of the register entry."
-      ],
-      "user_role": "Counsel for the defendant",
-      "ai_role": "Plaintiff's witness: Muhammad Shabbir, patwari",
-      "ai_speaker": "witness",
-      "ai_persona": "Shabbir is a careful, slightly bored official who answers from habit. He is polite, avoids guessing, and gets irritated when asked about details he does not remember.",
-      "opening_line": "Go ahead, sir. I have the record I was asked to bring.",
-      "hidden_facts": [
-        "The register shows the mutation attested on 3 August 2019, almost two months after the agreement.",
-        "There is overwriting beside the date column.",
-        "He did not bring the original register, only a photocopy without a certified-copy stamp.",
-        "He was transferred to another circle in July 2019."
-      ],
-      "traps": [
-        "'Same day' claim contradicts the date in the entry.",
-        "Photocopy produced instead of the original or a certified copy.",
-        "Witness may not have been posted in the circle at the time."
-      ],
-      "learning_goals": [
-        "Test a document's source, date and custody before its contents.",
-        "Use the witness's own record against him.",
-        "Keep questions short and closed."
-      ],
-      "time_limit_minutes": 8
-    },
-    {
-      "id": "civ-injunction-shop",
-      "title": "Temporary injunction against eviction",
-      "area": "civil",
+      "id": "fam-khula-argument",
+      "title": "Khula hearing: reconciliation first, then argument",
+      "topic": "khula_dissolution",
       "mode": "oral_argument",
       "difficulty": "medium",
-      "summary": "Ask a civil judge to stop an eviction while the suit is pending.",
-      "facts": [
-        "A tenant runs a stationery shop in Lahore under a written tenancy that expired a year ago. He has kept paying rent.",
-        "The landlord has served a notice to vacate within 10 days. The tenant has filed a suit and applies for a temporary injunction under Order XXXIX of the Code of Civil Procedure, 1908.",
-        "The tenant has invested heavily in fittings and stock."
-      ],
-      "user_role": "Counsel for the tenant (applicant)",
-      "ai_role": "Civil Judge Asad Mirza",
+      "summary": "Argue for a wife who seeks dissolution by khula. The judge tries for reconciliation first, and the husband's lawyer pushes back.",
+      "user_role": "Counsel for the wife (plaintiff)",
+      "ai_role": "Family Court Judge Nazia Hameed, who also speaks for the husband's counsel",
       "ai_speaker": "judge",
-      "ai_persona": "Judge Asad is calm and exact. He expects the three usual tests for an injunction to be addressed one by one, interrupts when counsel jumps ahead, and asks pointed questions about the weakest facts.",
-      "opening_line": "Counsel, this is your application for a temporary injunction. Please begin.",
-      "hidden_facts": [
-        "The landlord's reply says three months of rent are unpaid.",
-        "The tenancy deed expired; the tenant has no written renewal.",
-        "The landlord says he needs the shop for his son's business."
-      ],
-      "traps": [
-        "Ignoring the expired agreement and the rent arrears allegation.",
-        "Arguing hardship only, without a prima facie case.",
-        "Not offering to deposit rent as a condition."
-      ],
-      "learning_goals": [
-        "Address prima facie case, balance of convenience and irreparable loss in order.",
-        "Meet the weakest fact head-on before the judge raises it.",
-        "Offer a practical condition (such as depositing rent)."
-      ],
-      "time_limit_minutes": 7
+      "opening_line": "Counsel, before I hear any argument: has any attempt at reconciliation been made, and is your client willing to try once more?",
+      "opening_line_ur": "وکیل صاحب، دلائل سننے سے پہلے بتائیں، کیا صلح کی کوئی کوشش ہوئی ہے؟ کیا آپ کی موکلہ ایک بار پھر کوشش کرنے کو تیار ہیں؟",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence", "documents"],
+      "case_file": {
+        "facts": [
+          "Sana Rauf (29), Lahore, sues her husband Bilal Rauf for dissolution of marriage by khula. Married in 2019; no children.",
+          "She says there is no hope of living together. Bilal opposes the suit and says her family is influencing her.",
+          "Haq mehr was Rs 300,000, of which Rs 150,000 has been paid."
+        ],
+        "evidence": ["Plaint and written statement", "Order sheet: one reconciliation session was held and failed"],
+        "documents": ["Nikahnama", "Wife's affidavit"]
+      },
+      "fact_sheet": {
+        "known": [
+          "The plaint was filed this year and the written statement denies any hardship.",
+          "One reconciliation session failed: the husband attended, the wife would not speak to him.",
+          "Haq mehr Rs 300,000, half paid."
+        ],
+        "hidden": [
+          "The wife's affidavit says she was struck once, but no medical report is on file.",
+          "The husband offered a separate house only after the suit was filed.",
+          "The wife says she is willing to give up the unpaid half of the dower."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "There is no real ground; the wife wants to end a valid marriage under family pressure, and if the court grants khula she must return what she received.",
+        "argument_points": ["Dislike alone is not hardship.", "The husband offered a separate house.", "If khula is granted, she must give back the dower and gifts she received."],
+        "weak_spots": ["The separate house was offered only after the suit.", "The husband did not attend the second hearing."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["Reconciliation was tried and failed", "A wife's right to seek khula and what the court must find", "What happens to the dower: what is returned and what is given up"],
+        "questions_to_ask": ["How will you answer the offer of a separate house?", "What exactly is your client prepared to return?", "What is the relief you want the court to grant?"],
+        "laws_to_cite": ["West Pakistan Family Courts Act, 1964", "Dissolution of Muslim Marriages Act, 1939"]
+      },
+      "learning_goals": ["Deal with reconciliation honestly and briefly", "State the relief and the grounds clearly", "Answer the other side's best point"],
+      "retrieval_hints": ["khula decree consideration dower family court", "reconciliation family court pre-trial"]
     },
     {
-      "id": "com-client-supplier",
-      "title": "Client interview: the supplier who never delivered",
-      "area": "commercial",
+      "id": "fam-dissolution-maintenance",
+      "title": "Dissolution for failure to maintain",
+      "topic": "khula_dissolution",
+      "mode": "oral_argument",
+      "difficulty": "hard",
+      "summary": "Argue that a husband's failure to maintain justifies dissolution, while his lawyer points to two small payments.",
+      "user_role": "Counsel for the wife (plaintiff)",
+      "ai_role": "Family Court Judge Asad Mirza, who also speaks for the husband's counsel",
+      "ai_speaker": "judge",
+      "opening_line": "Counsel, this court always asks first: is there any chance of reconciliation between the parties? Please tell me where things stand.",
+      "opening_line_ur": "وکیل صاحب، یہ عدالت سب سے پہلے پوچھتی ہے، کیا فریقین میں صلح کی کوئی گنجائش ہے؟ مجھے بتائیں معاملہ کہاں کھڑا ہے۔",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence", "documents"],
+      "case_file": {
+        "facts": [
+          "Rubina Shah (34), Multan, married Arif Shah in 2016. He went to work abroad three years ago.",
+          "She says he has sent nothing for 26 months and she seeks dissolution of the marriage on the ground of failure to maintain.",
+          "Arif says he lost his job and sent money through a friend."
+        ],
+        "evidence": ["Rubina's bank statement", "Her father's rent receipts for her house"],
+        "documents": ["Nikahnama", "Written statement of the husband"]
+      },
+      "fact_sheet": {
+        "known": [
+          "The husband's written statement says he lost his job and could not send more.",
+          "The wife's bank statement shows no deposit from him for a long period."
+        ],
+        "hidden": [
+          "The statement does show two transfers of Rs 15,000 from the husband, 21 months ago.",
+          "Her father has been paying her rent.",
+          "The husband has not come back to Pakistan since leaving."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband was never unwilling, only unable; he sent money, so the statutory period of non-maintenance is not made out.",
+        "argument_points": ["Two transfers 21 months ago break the period.", "Inability to earn is not refusal to maintain.", "The marriage can be saved if he returns."],
+        "weak_spots": ["Two small transfers do not amount to maintenance.", "He has been silent since."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["Reconciliation", "The ground of failure to maintain and the period required", "How the two transfers affect the period"],
+        "questions_to_ask": ["How do you deal with the two transfers?", "What proof shows the whole period?", "Who has paid for her upkeep?"],
+        "laws_to_cite": ["Dissolution of Muslim Marriages Act, 1939 (ground of failure to maintain; the period must be checked by a lawyer)", "West Pakistan Family Courts Act, 1964"]
+      },
+      "learning_goals": ["Meet the weakest fact first", "Tie facts to the statutory ground", "Ask for specific relief"],
+      "retrieval_hints": ["dissolution of muslim marriages grounds failure to maintain"]
+    },
+    {
+      "id": "fam-maintenance-interview",
+      "title": "Client interview: a mother of three and no household money",
+      "topic": "maintenance",
       "mode": "client_interview",
       "difficulty": "medium",
-      "summary": "A factory owner paid an advance and got no goods. Work out the breach, the proof and the loss.",
-      "facts": [
-        "Naeem Butt runs a garment unit in Sialkot. He paid Rs 1,200,000 as an advance to Kamran Textiles for fabric. The fabric never arrived.",
-        "He is angry and wants to 'sue everyone and send them to jail'.",
-        "He has an export order waiting."
-      ],
+      "summary": "Work out what maintenance to claim, and separate the client's feelings from provable facts.",
       "user_role": "Lawyer taking instructions",
-      "ai_role": "Client: Naeem Butt",
+      "ai_role": "Client: Nasreen Akhtar",
       "ai_speaker": "client",
-      "ai_persona": "Naeem is loud, impatient and business-minded. He exaggerates at first, calms down when the lawyer is organised, and mixes facts with opinions about the supplier.",
-      "opening_line": "I have been cheated, sir. One million two hundred thousand gone. Just tell me how fast we can put these people in jail.",
-      "hidden_facts": [
-        "Rs 700,000 went by bank transfer; Rs 500,000 was paid in cash against a signed handwritten slip.",
-        "The delivery date (15 days) exists only in a WhatsApp voice note.",
-        "He once accepted a late delivery from the same supplier without complaint.",
-        "A foreign buyer may impose a penalty of about Rs 300,000 for late shipment."
-      ],
-      "traps": [
-        "Treating a pure contract breach as a criminal matter without facts of dishonesty.",
-        "Not asking for proof of the advance and of the agreed delivery date.",
-        "Forgetting the client's duty to limit his own loss."
-      ],
-      "learning_goals": [
-        "Build the timeline: order, payment, promise, delay, notice.",
-        "Identify evidence and gaps (receipts, chats, voice note).",
-        "Explain realistic options (notice, compensation claim under the Contract Act, 1872) without promising results."
-      ],
-      "time_limit_minutes": 10
+      "opening_line": "Assalam-o-alaikum. I have three children and my husband gives nothing. I do not know where to start.",
+      "opening_line_ur": "السلام علیکم۔ میرے تین بچے ہیں اور شوہر خرچہ نہیں دیتا۔ مجھے سمجھ نہیں آ رہا کہ کہاں سے شروع کروں۔",
+      "time_limit_minutes": 10,
+      "user_sees": ["facts"],
+      "case_file": {
+        "facts": [
+          "Nasreen Akhtar (36), Karachi, married to Imtiaz Akhtar, who owns a small shop. Children aged 11, 8 and 5.",
+          "She says he gives no money for the household or the children."
+        ],
+        "evidence": ["School fee vouchers", "A bank statement showing one transfer of Rs 5,000 last month"],
+        "documents": ["Nikahnama", "Children's birth certificates"]
+      },
+      "fact_sheet": {
+        "known": [
+          "She lives with the three children in rented rooms; the husband lives in the family house.",
+          "The children's school fees are Rs 18,000 a month.",
+          "She earns about Rs 12,000 a month from tailoring."
+        ],
+        "hidden": [
+          "The husband pays Rs 5,000 now and then, with no pattern.",
+          "He runs a second shop, a cloth shop registered in his brother's name.",
+          "She believes he earns Rs 150,000 a month but has no proof.",
+          "She has not asked the family elders to help, because she is ashamed."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says his income is small, that he already pays what he can, and that she left the house on her own.",
+        "argument_points": ["He pays regularly.", "His income is low.", "She earns her own income."],
+        "weak_spots": ["The second shop.", "Payments are irregular."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["Maintenance for the wife and for each child", "Evidence of the husband's real income", "Interim maintenance while the case runs"],
+        "questions_to_ask": ["How much does he pay, and how often?", "What are the children's actual monthly costs?", "What does he do for a living and what else does he own?", "Which documents can she bring?", "Where does she live and who pays the rent?"],
+        "laws_to_cite": ["West Pakistan Family Courts Act, 1964", "Muslim Family Laws Ordinance, 1961"]
+      },
+      "learning_goals": ["Turn feelings into provable facts", "Ask for figures and documents", "Do not promise a result"],
+      "retrieval_hints": ["maintenance of wife and children family court", "interim maintenance"]
     },
     {
-      "id": "com-xexam-accountant",
-      "title": "Cross-examining the accountant on disputed invoices",
-      "area": "commercial",
+      "id": "fam-maintenance-xexam",
+      "title": "Cross-examining the employer in a maintenance case",
+      "topic": "maintenance",
       "mode": "cross_examination",
       "difficulty": "hard",
-      "summary": "A polished accountant defends unpaid invoices. Probe their dates, numbers and delivery proof.",
-      "facts": [
-        "The plaintiff supplier sues for Rs 3,600,000 for unpaid invoices. The buyer says some goods never arrived.",
-        "Witness: Waqas Ahmed, accountant of the plaintiff company in Karachi.",
-        "Six invoices and the company's ledger are on the record."
-      ],
-      "user_role": "Counsel for the defendant (the buyer)",
-      "ai_role": "Plaintiff's witness: Waqas Ahmed, accountant",
+      "summary": "The husband's employer says he earns a small salary. Find out what he really earns and why the letter exists.",
+      "user_role": "Counsel for the wife",
+      "ai_role": "Defence witness: Qasim Butt, owner of Butt Autos",
       "ai_speaker": "witness",
-      "ai_persona": "Waqas is smooth, confident and quick. He answers in full sentences, tries to steer toward the ledger totals, and blames 'clerical practice' when pressed. He gives way only to precise, narrow questions.",
-      "opening_line": "Good morning. I have prepared the ledger and all six invoices for the court.",
-      "hidden_facts": [
-        "Three invoices dated months apart carry consecutive serial numbers.",
-        "The company logo on two invoices was only adopted after their printed dates.",
-        "He joined the company after the dates of the first four invoices.",
-        "Several delivery challans are unsigned by the buyer."
-      ],
-      "traps": [
-        "Consecutive numbers on invoices with distant dates.",
-        "Witness has no personal knowledge of the early transactions.",
-        "Delivery proof is missing."
-      ],
-      "learning_goals": [
-        "Establish what the witness personally knows before attacking the documents.",
-        "Use small closed questions to expose inconsistency.",
-        "Know when to stop once a point is made."
-      ],
-      "time_limit_minutes": 8
+      "opening_line": "Yes, go ahead. I own the showroom and I have come to tell the court the truth.",
+      "opening_line_ur": "جی، پوچھیے۔ میں گاڑیوں کے شو روم کا مالک ہوں اور عدالت میں سچ بولنے آیا ہوں۔",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence", "documents"],
+      "case_file": {
+        "facts": [
+          "Maintenance suit by Nasreen Akhtar against her husband Imtiaz Akhtar, a salesman at Butt Autos.",
+          "The defence witness, the showroom owner, says Imtiaz earns Rs 35,000 a month.",
+          "He produced an employment certificate and a salary slip."
+        ],
+        "evidence": ["Employment certificate dated 3 March", "Salary slip showing Rs 35,000"],
+        "documents": ["Plaint, filed in the last week of February"]
+      },
+      "fact_sheet": {
+        "known": [
+          "He has owned Butt Autos for ten years and Imtiaz has worked there since 2021.",
+          "The salary slip shows a basic pay of Rs 35,000."
+        ],
+        "hidden": [
+          "Salesmen are paid a cash commission on each car; Imtiaz's commission averages about Rs 40,000 a month and is not on the slip.",
+          "He wrote the employment certificate on 3 March because Imtiaz asked him to, a week after the plaint was filed.",
+          "Imtiaz works there on Sundays too."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The defence says the husband's income is only the basic salary and cannot support more than a small maintenance.",
+        "argument_points": ["The salary slip is the true income.", "The certificate is a routine document."],
+        "weak_spots": ["Cash commission off the slip.", "Certificate written only after the suit."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["The husband's real income", "The date and purpose of the certificate", "Commission paid in cash"],
+        "questions_to_ask": ["When did you write the certificate and who asked for it?", "Do salesmen receive commission?", "Is commission shown on the slip?", "How much commission did Imtiaz get last year?"],
+        "laws_to_cite": ["West Pakistan Family Courts Act, 1964"]
+      },
+      "learning_goals": ["Short, closed questions", "Lock in the dates before the confrontation", "Stop once the point is made"],
+      "retrieval_hints": ["maintenance determined by husband's means"]
     },
     {
-      "id": "evid-objections-rent",
-      "title": "Objections drill: a rent dispute witness",
-      "area": "evidence",
-      "mode": "objections_drill",
-      "difficulty": "easy",
-      "summary": "Opposing counsel examines their own witness. Spot the improper questions and object with the right ground.",
-      "facts": [
-        "Landlord Mushtaq Hussain says tenant Zafar Iqbal has not paid rent for six months and damaged the premises in Rawalpindi.",
-        "You act for the tenant. Opposing counsel is examining the landlord in chief.",
-        "Evidence law is the Qanun-e-Shahadat Order, 1984. Object briefly, name the ground, and let the judge rule."
-      ],
-      "user_role": "Counsel for the tenant, listening and objecting",
-      "ai_role": "Opposing counsel, Mr. Adnan Cheema, examining his own witness",
-      "ai_speaker": "counsel",
-      "ai_persona": "Mr. Cheema is confident and a little careless. He asks one question at a time. Some questions are proper; some are improper. When objected to correctly he rephrases or concedes briefly; when objected to wrongly he points out why the question is fair.",
-      "opening_line": "Thank you. Mr. Mushtaq, please tell the court when you rented the shop to the defendant.",
-      "hidden_facts": [
-        "Question plan, one per turn, kept in this order: a fair foundation question; a leading question; a hearsay question about what a neighbour said; a question asking the witness to speculate about the tenant's motive; a compound question; a fair question about rent receipts; an argumentative question; a question on an unrelated family dispute.",
-        "Ask each planned question in your own words, using the case facts, and do not announce the type."
-      ],
-      "traps": [
-        "Objecting to a fair question (over-objecting).",
-        "Objecting without stating the ground.",
-        "Missing a compound question."
-      ],
-      "learning_goals": [
-        "Recognise leading, hearsay, speculative, compound, argumentative and irrelevant questions.",
-        "State the objection and ground in one short sentence.",
-        "Do not object to fair questions."
-      ],
-      "time_limit_minutes": 7
-    },
-    {
-      "id": "crim-objections-io",
-      "title": "Objections drill: the investigating officer",
-      "area": "criminal",
-      "mode": "objections_drill",
-      "difficulty": "hard",
-      "summary": "The prosecutor questions the investigating officer. Catch hearsay, opinion and unproven documents.",
-      "facts": [
-        "A robbery trial at a sessions court in Peshawar. You defend the accused.",
-        "Public prosecutor Mr. Salman Khattak is examining the investigating officer (IO) in chief.",
-        "Object briefly with the ground and let the judge rule."
-      ],
-      "user_role": "Defence counsel, listening and objecting",
-      "ai_role": "Public prosecutor Salman Khattak examining the IO",
-      "ai_speaker": "counsel",
-      "ai_persona": "Mr. Khattak is fast and assertive. He asks one question at a time, pushes for convenient answers, and argues back politely if he believes his question is proper.",
-      "opening_line": "Inspector, please state how you came to be assigned this case.",
-      "hidden_facts": [
-        "Question plan, one per turn, in this order: a proper question on the officer's own steps; a question asking what an informer told him (hearsay); a question asking whether the accused is guilty (opinion); a leading question about the recovery; a question about a document whose original is not produced; a proper question about the site plan; a question beyond the officer's knowledge about the victim's feelings.",
-        "Ask each in your own words using the case facts and do not announce the type."
-      ],
-      "traps": [
-        "Objecting to a proper question.",
-        "Failing to catch the unproduced original document.",
-        "Giving long speeches instead of a short ground."
-      ],
-      "learning_goals": [
-        "Spot hearsay and opinion from a police witness.",
-        "Object to secondary documents without the original.",
-        "Keep each objection under one sentence."
-      ],
-      "time_limit_minutes": 7
-    },
-    {
-      "id": "draft-legal-notice",
-      "title": "Dictating a legal notice for unpaid invoices",
-      "area": "drafting",
-      "mode": "dictated_drafting",
-      "difficulty": "medium",
-      "summary": "A senior advocate gives you the facts. Dictate the notice, paragraph by paragraph, and take corrections.",
-      "facts": [
-        "Client: Zenith Packaging, Karachi. It delivered cartons worth Rs 1,450,000 to Delta Foods in 2025 against invoice and delivery challans.",
-        "Delta Foods gave a cheque for Rs 1,450,000. The bank returned it unpaid ('insufficient funds').",
-        "You must dictate a legal notice to Delta Foods."
-      ],
-      "user_role": "Junior associate dictating the notice",
-      "ai_role": "Senior advocate: Mr. Hamid Raza",
-      "ai_speaker": "counsel",
-      "ai_persona": "Mr. Raza is a patient senior who listens to each paragraph and responds as a reviewer: he says what is missing, asks for exact figures and dates, and corrects tone. He does not write the notice for you.",
-      "opening_line": "I have given you the facts. Begin dictating: heading and addresses first, then the facts. I will stop you when something is missing.",
-      "hidden_facts": [
-        "A good notice states the parties and addresses, the facts in order, the cheque number and date, the demand, a clear time limit, and a reservation of legal rights.",
-        "The cheque number ends in 4471 and the return memo is dated 9 September 2025.",
-        "The notice must not claim an interest rate that was never agreed.",
-        "A threat that is not tied to a fact or a legal step weakens the notice."
-      ],
-      "traps": [
-        "Demanding an interest rate with no agreement for it.",
-        "Leaving out the cheque number, date or return reason.",
-        "Not giving a time limit to pay."
-      ],
-      "learning_goals": [
-        "Follow the standard structure of a legal notice.",
-        "Be exact about dates, amounts and documents.",
-        "Keep a firm but professional tone."
-      ],
-      "time_limit_minutes": 10
-    },
-    {
-      "id": "draft-plaint-loan",
-      "title": "Dictating the facts and prayer of a plaint for a loan",
-      "area": "drafting",
-      "mode": "dictated_drafting",
-      "difficulty": "hard",
-      "summary": "Dictate the key paragraphs of a plaint for recovery of money and defend your choices to a demanding senior.",
-      "facts": [
-        "Sheikh Anwar lent Rs 2,000,000 to Bilal Chaudhry on 15 January 2022 for 12 months, with a signed receipt. Bilal paid Rs 600,000 in three instalments. Rs 1,400,000 is outstanding.",
-        "Both live in Gujranwala. The suit will be a civil suit for recovery of money.",
-        "You dictate the facts, the cause of action and the prayer. The relevant laws include the Code of Civil Procedure, 1908, the Limitation Act, 1908 and the Court Fees Act, 1870."
-      ],
-      "user_role": "Associate dictating the plaint",
-      "ai_role": "Senior counsel: Mrs. Rubina Shah",
-      "ai_speaker": "counsel",
-      "ai_persona": "Mrs. Shah is exacting and efficient. She interrupts with short drafting questions (what exactly, when, where, how much), expects numbered paragraphs, and points out gaps without rewriting for you.",
-      "opening_line": "Start with the parties and the facts in numbered paragraphs. I will want dates and amounts for everything.",
-      "hidden_facts": [
-        "A plaint needs: parties and addresses, facts in order, a cause of action paragraph with its date, a jurisdiction paragraph, the valuation for court fee, and a prayer.",
-        "The loan period ended on 15 January 2023; the last instalment was paid on 10 March 2023.",
-        "The prayer should ask for the principal, costs, and such other relief as the court may award; it should not claim interest unless a basis for it is stated.",
-        "She will test whether the user mentions how limitation is satisfied."
-      ],
-      "traps": [
-        "No cause of action date.",
-        "A prayer that claims profit or interest with no basis in the facts.",
-        "Mixing the instalments up with the principal."
-      ],
-      "learning_goals": [
-        "Draft numbered, factual paragraphs.",
-        "Include cause of action, jurisdiction and valuation paragraphs.",
-        "Support the prayer with facts."
-      ],
-      "time_limit_minutes": 10
-    },
-    {
-      "id": "fam-guardian-welfare",
-      "title": "Custody hearing: the welfare of the child",
-      "area": "family",
+      "id": "fam-custody-argument",
+      "title": "Custody hearing: the welfare of a seven-year-old",
+      "topic": "custody_guardianship",
       "mode": "oral_argument",
       "difficulty": "medium",
-      "summary": "Argue for the mother before a Family Court judge who asks what is best for a seven-year-old.",
-      "facts": [
-        "Hamza (7) lives with his mother, Sana, in Islamabad. His father, Kamran, lives in Rawalpindi and applies for custody under the Guardians and Wards Act, 1890.",
-        "The welfare of the minor is the main test.",
-        "The parents separated two years ago. Hamza is in Grade 2."
-      ],
-      "user_role": "Counsel for the mother (Sana), opposing the application",
-      "ai_role": "Family Court Judge Nazia Hameed",
+      "summary": "Argue for the mother in a custody application. The judge tries reconciliation first and the father's counsel raises the mother's remarriage.",
+      "user_role": "Counsel for the mother (respondent)",
+      "ai_role": "Family Court Judge Nazia Hameed, who also speaks for the father's counsel",
       "ai_speaker": "judge",
-      "ai_persona": "Judge Nazia is thoughtful and direct. She asks child-centred questions, interrupts general statements with 'what is the evidence?', and respects counsel who sticks to the child's interests.",
-      "opening_line": "Counsel, please begin. I would like to hear what arrangement is best for the child, and why.",
-      "hidden_facts": [
-        "The father travels for work about three weeks a month.",
-        "Hamza's school report shows steady improvement since the separation.",
-        "The mother has remarried; the father raises this as an objection.",
-        "The paternal grandmother, who lives with the father, cares for the child when the father is away."
-      ],
-      "traps": [
-        "Attacking the father's character instead of the child's needs.",
-        "Ignoring the mother's remarriage when the judge raises it.",
-        "Making claims about the child's wishes with no evidence."
-      ],
-      "learning_goals": [
-        "Keep the argument on the child's welfare.",
-        "Deal openly with the weakest fact (remarriage).",
-        "Offer a practical contact arrangement for the father."
-      ],
-      "time_limit_minutes": 7
+      "opening_line": "Counsel, the court must first ask whether the parents can reconcile or agree on the child's care. What is your client's position?",
+      "opening_line_ur": "وکیل صاحب، عدالت سب سے پہلے پوچھتی ہے کہ کیا والدین صلح یا بچے کی دیکھ بھال پر اتفاق کر سکتے ہیں۔ آپ کی موکلہ کا کیا موقف ہے؟",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence", "documents"],
+      "case_file": {
+        "facts": [
+          "Hamza (7) lives with his mother Mehwish in Islamabad. His father Kamran, in Rawalpindi, applies for custody and guardianship.",
+          "The parents separated two years ago. Hamza is in Grade 2.",
+          "Mehwish has remarried."
+        ],
+        "evidence": ["School report cards", "Father's travel record"],
+        "documents": ["Application under the Guardians and Wards Act, 1890", "Written reply of the mother"]
+      },
+      "fact_sheet": {
+        "known": [
+          "The father applies for custody; the mother opposes.",
+          "Hamza has lived with his mother since the separation."
+        ],
+        "hidden": [
+          "The father travels for work about three weeks a month.",
+          "Hamza's school report shows steady improvement since the separation.",
+          "The paternal grandmother cares for the child when the father is away.",
+          "The mother's new husband has said in writing that he accepts Hamza."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The father says a mother who has remarried should not keep the child, and that a boy needs his father.",
+        "argument_points": ["The mother's remarriage changes the child's home.", "The father has a stable income and family support.", "A boy belongs with his father as he grows."],
+        "weak_spots": ["The father is away three weeks a month.", "The child is doing well where he is."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["The welfare of the minor is the test", "The mother's remarriage and the stepfather's written acceptance", "A practical contact arrangement for the father"],
+        "questions_to_ask": ["Who looks after the child when the father travels?", "What evidence shows the child's welfare now?", "What contact do you propose?"],
+        "laws_to_cite": ["Guardians and Wards Act, 1890 (welfare of the minor)", "West Pakistan Family Courts Act, 1964"]
+      },
+      "learning_goals": ["Keep the argument on the child's welfare", "Meet the remarriage point openly", "Offer a workable contact arrangement"],
+      "retrieval_hints": ["custody of minor welfare guardians and wards", "hizanat mother's right custody"]
+    },
+    {
+      "id": "fam-custody-xexam",
+      "title": "Cross-examining a paternal aunt in a custody case",
+      "topic": "custody_guardianship",
+      "mode": "cross_examination",
+      "difficulty": "medium",
+      "summary": "The father's sister says the mother neglects the child. Test what she actually saw.",
+      "user_role": "Counsel for the mother",
+      "ai_role": "Father's witness: Shaheen Bibi, the father's sister",
+      "ai_speaker": "witness",
+      "opening_line": "Yes, ask. I am the child's phupho and I will say what I know.",
+      "opening_line_ur": "جی، پوچھیں۔ میں بچے کی پھوپھی ہوں اور جو دیکھا وہ بتاؤں گی۔",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence"],
+      "case_file": {
+        "facts": [
+          "Custody dispute over Hamza (7). The father's sister, Shaheen Bibi (45), says in her affidavit that the mother neglects the child.",
+          "She lives in Gujrat, in another city."
+        ],
+        "evidence": ["Shaheen's affidavit", "Hamza's school attendance record"],
+        "documents": ["Father's application"]
+      },
+      "fact_sheet": {
+        "known": [
+          "She is the father's elder sister and loves the boy.",
+          "She says in her affidavit that Hamza looked thin and untidy on a visit."
+        ],
+        "hidden": [
+          "She visited only twice in the last year, the last time eight months ago.",
+          "What she says about neglect mostly comes from what her brother told her.",
+          "Hamza's school attendance is almost complete.",
+          "She and the mother's family are in a dispute over a plot."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The father's side says the mother cannot care for the child properly.",
+        "argument_points": ["The aunt saw the child thin and untidy.", "The mother works long hours."],
+        "weak_spots": ["The aunt rarely visits.", "Her account is second-hand."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["Personal knowledge", "How often and when she saw the child", "Bias because of the plot dispute"],
+        "questions_to_ask": ["How many times did you visit last year?", "When was the last visit?", "Who told you the child was neglected?", "Do you know his school attendance?"],
+        "laws_to_cite": ["Guardians and Wards Act, 1890 (welfare of the minor)"]
+      },
+      "learning_goals": ["Separate what the witness saw from what she heard", "Establish bias politely", "One fact per question"],
+      "retrieval_hints": ["welfare of minor evidence hearsay"]
+    },
+    {
+      "id": "fam-dower-argument",
+      "title": "Recovering unpaid dower: was it waived?",
+      "topic": "dower_dowry",
+      "mode": "oral_argument",
+      "difficulty": "medium",
+      "summary": "A wife sues for her deferred dower. The husband says she waived it orally. Argue the claim before the judge.",
+      "user_role": "Counsel for the wife (plaintiff)",
+      "ai_role": "Family Court Judge Asad Mirza, who also speaks for the husband's counsel",
+      "ai_speaker": "judge",
+      "opening_line": "Counsel, before we go to the dower claim: has any attempt been made to settle this between the parties?",
+      "opening_line_ur": "وکیل صاحب، حق مہر کے دعوے سے پہلے بتائیں، کیا فریقین کے درمیان معاملہ طے کرنے کی کوئی کوشش ہوئی؟",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence", "documents"],
+      "case_file": {
+        "facts": [
+          "Fatima Iqbal (33), Faisalabad, sues her former husband Omar Iqbal for deferred dower of Rs 1,000,000.",
+          "The nikahnama records it as payable on demand. She demanded it by notice after the marriage ended.",
+          "Omar says she waived it orally in front of family elders."
+        ],
+        "evidence": ["Her legal notice and the postal receipt", "Omar's reply"],
+        "documents": ["Nikahnama showing Rs 1,000,000 deferred dower", "Omar's written statement"]
+      },
+      "fact_sheet": {
+        "known": [
+          "The nikahnama records the dower in writing.",
+          "Omar's defence is an oral waiver in front of elders."
+        ],
+        "hidden": [
+          "The elders named by Omar have not been listed as witnesses.",
+          "The wife's notice was sent about a month after the marriage ended.",
+          "Omar paid nothing of the dower at any time."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The wife gave up her dower voluntarily in front of elders, so there is nothing to pay.",
+        "argument_points": ["An oral waiver is enough.", "The elders were present.", "She waited before demanding."],
+        "weak_spots": ["No witness is named.", "A waiver must be proved by the husband."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["The nikahnama is written proof of the dower", "The burden of proving a waiver is on the husband", "Whether the waiver was free and voluntary"],
+        "questions_to_ask": ["What proves the waiver?", "Which elders and where are they?", "Why was the demand made when it was?"],
+        "laws_to_cite": ["Muslim Family Laws Ordinance, 1961 (nikahnama and registration)", "West Pakistan Family Courts Act, 1964 (dower falls within the family court's jurisdiction)"]
+      },
+      "learning_goals": ["Lead with the written document", "Put the burden of proof where it lies", "State the relief precisely"],
+      "retrieval_hints": ["dower recovery waiver burden of proof"]
+    },
+    {
+      "id": "fam-dowry-xexam",
+      "title": "Cross-examining the husband's brother on dowry articles",
+      "topic": "dower_dowry",
+      "mode": "cross_examination",
+      "difficulty": "hard",
+      "summary": "A witness denies that the dowry articles were received. Use the signed list and his own words.",
+      "user_role": "Counsel for the wife",
+      "ai_role": "Defence witness: Salman Iqbal, the husband's brother",
+      "ai_speaker": "witness",
+      "opening_line": "Yes, ask. I only want to say what I know.",
+      "opening_line_ur": "جی پوچھیں۔ میں شوہر کا بھائی ہوں، جو جانتا ہوں بتا دوں گا۔",
+      "time_limit_minutes": 8,
+      "user_sees": ["facts", "evidence", "documents"],
+      "case_file": {
+        "facts": [
+          "Fatima Iqbal also sues for the return of dowry articles listed in a signed list of 42 items.",
+          "Salman Iqbal, her former husband's brother, says no such articles were received."
+        ],
+        "evidence": ["Signed dowry list", "Photographs of the wedding day with some articles in the background"],
+        "documents": ["Dowry list signed by both families"]
+      },
+      "fact_sheet": {
+        "known": [
+          "He lived in the same house as his brother after the wedding.",
+          "He says he does not remember the list."
+        ],
+        "hidden": [
+          "He signed the dowry list as a witness.",
+          "The refrigerator on the list was sold by the family six months after the wedding.",
+          "The gold set is kept in the husband's locker.",
+          "He appears in two wedding photographs next to the articles."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband's side says the articles were never handed over, or were gifts to the couple jointly.",
+        "argument_points": ["No receipt for each item.", "Some articles were joint gifts."],
+        "weak_spots": ["The signed list.", "The sold refrigerator."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["The signed list and who signed it", "Possession of the articles", "Sale of an item the witness denies knowing"],
+        "questions_to_ask": ["Is that your signature on the list?", "Where is the refrigerator now?", "Who keeps the gold set?", "Are you in these photographs?"],
+        "laws_to_cite": ["Dowry and Bridal Gifts (Restriction) Act, 1976 (its relevance must be checked by a lawyer)", "West Pakistan Family Courts Act, 1964"]
+      },
+      "learning_goals": ["Use documents to test memory", "Build to one clear contradiction", "Do not argue with the witness"],
+      "retrieval_hints": ["dowry articles recovery family court"]
+    },
+    {
+      "id": "fam-talaq-interview",
+      "title": "Client interview: 'I said talaq in anger'",
+      "topic": "talaq",
+      "mode": "client_interview",
+      "difficulty": "medium",
+      "summary": "A husband says he pronounced talaq in anger. Explain what he must do and find the facts that matter.",
+      "user_role": "Lawyer advising the husband",
+      "ai_role": "Client: Adeel Raza",
+      "ai_speaker": "client",
+      "opening_line": "Assalam-o-alaikum. In anger I said the word talaq to my wife. Please tell me what has happened and what I should do.",
+      "opening_line_ur": "السلام علیکم وکیل صاحب۔ غصے میں میرے منہ سے طلاق کا لفظ نکل گیا۔ اب مجھے بتائیں کہ کیا ہو گیا اور مجھے کیا کرنا چاہیے؟",
+      "time_limit_minutes": 10,
+      "user_sees": ["facts"],
+      "case_file": {
+        "facts": [
+          "Adeel Raza (38), Islamabad, says he pronounced talaq against his wife Zainab during a quarrel last week.",
+          "He is not sure whether that ends the marriage and what he has to do."
+        ],
+        "evidence": ["None yet"],
+        "documents": ["Nikahnama (with Zainab's family)"]
+      },
+      "fact_sheet": {
+        "known": [
+          "They have been married six years and have one daughter aged four.",
+          "The quarrel was about money and her family.",
+          "He has sent no written notice to anyone."
+        ],
+        "hidden": [
+          "His wife is five months pregnant.",
+          "Her haq mehr of Rs 400,000 is unpaid.",
+          "He regrets it and would like to reconcile if possible.",
+          "Zainab has gone to her parents' house and is not answering his calls."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The wife's side says the talaq was pronounced and the marriage is over, and that dower and maintenance are owed.",
+        "argument_points": ["Words of talaq were spoken in front of her.", "Dower is unpaid."],
+        "weak_spots": ["No written notice was sent.", "She is pregnant."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["The legal procedure after pronouncing talaq: written notice to the Chairman and a copy to the wife", "The waiting period and reconciliation efforts", "The effect of pregnancy", "Unpaid dower and maintenance"],
+        "questions_to_ask": ["Was anything sent in writing?", "Is your wife pregnant?", "Is any dower unpaid?", "Do you want to reconcile?", "Who heard you say it?"],
+        "laws_to_cite": ["Muslim Family Laws Ordinance, 1961 (the talaq notice and its 90-day period; every point must be checked by a lawyer)"]
+      },
+      "learning_goals": ["Explain a procedure in plain steps", "Do not guess the effect of the words", "Ask about pregnancy and dower"],
+      "retrieval_hints": ["talaq notice chairman union council ninety days", "talaq pregnant wife effective"]
+    },
+    {
+      "id": "fam-second-marriage-interview",
+      "title": "Client interview: a husband who wants a second marriage",
+      "topic": "second_marriage",
+      "mode": "client_interview",
+      "difficulty": "medium",
+      "summary": "A client wants to marry again and says it is a formality. Find out what he has already done and explain the procedure.",
+      "user_role": "Lawyer advising the husband",
+      "ai_role": "Client: Naveed Qureshi",
+      "ai_speaker": "client",
+      "opening_line": "Assalam-o-alaikum, counsel. I want to marry a second time. Just tell me the legal way to do it.",
+      "opening_line_ur": "وکیل صاحب، میں دوسری شادی کرنا چاہتا ہوں۔ بس مجھے قانونی طریقہ بتا دیں۔",
+      "time_limit_minutes": 10,
+      "user_sees": ["facts"],
+      "case_file": {
+        "facts": [
+          "Naveed Qureshi (45), Peshawar, wants to marry a second time.",
+          "He says his first wife 'does not mind'."
+        ],
+        "evidence": ["None yet"],
+        "documents": ["First nikahnama"]
+      },
+      "fact_sheet": {
+        "known": [
+          "He has been married for twenty years and has three children.",
+          "He says his first wife is often ill.",
+          "He has not yet told her about his plan in so many words."
+        ],
+        "hidden": [
+          "He already had a quiet nikah with the second woman last week, without any permission.",
+          "His first wife's haq mehr was never fully paid.",
+          "His first wife has never agreed to anything."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The first wife's side says a second marriage without permission is wrong, and that she is owed her dower and maintenance.",
+        "argument_points": ["She was never asked.", "Permission was never obtained.", "Her dower is unpaid."],
+        "weak_spots": ["He acted before asking anyone.", "He needs her consent to proceed properly."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["Permission procedure for a second marriage", "The first wife's position and her rights", "What he has already done and the consequences", "Unpaid dower of the first wife"],
+        "questions_to_ask": ["Has the second marriage already taken place?", "Does the first wife know and agree?", "Has her dower been paid?", "Why does he say it is needed?"],
+        "laws_to_cite": ["Muslim Family Laws Ordinance, 1961 (permission for a second marriage; the section and the penalties must be checked by a lawyer)"]
+      },
+      "learning_goals": ["Do not accept 'it is a formality'", "Find out what has already happened", "Explain the procedure and the risk"],
+      "retrieval_hints": ["second marriage permission arbitration council", "polygamy without permission consequences"]
+    },
+    {
+      "id": "fam-inheritance-interview",
+      "title": "Client interview: a granddaughter told she has no share",
+      "topic": "inheritance",
+      "mode": "client_interview",
+      "difficulty": "hard",
+      "summary": "A young woman's father died before her grandfather. Her uncles say she inherits nothing. Gather the family tree and the assets.",
+      "user_role": "Lawyer taking instructions",
+      "ai_role": "Client: Hina Zubair",
+      "ai_speaker": "client",
+      "opening_line": "Assalam-o-alaikum. My uncles say I get nothing from my grandfather's property because my father died before him. Is that right?",
+      "opening_line_ur": "السلام علیکم۔ میرے چچا کہتے ہیں کہ دادا کی جائیداد میں میرا کوئی حصہ نہیں۔ کیا یہ درست ہے؟",
+      "time_limit_minutes": 10,
+      "user_sees": ["facts"],
+      "case_file": {
+        "facts": [
+          "Hina Zubair (28), Gujranwala. Her father died in 2019. Her grandfather died in 2024.",
+          "Her two uncles and one aunt say she has no share in the grandfather's estate."
+        ],
+        "evidence": ["Her father's death certificate", "Her grandfather's death certificate"],
+        "documents": ["Family registration certificate", "Copy of the land mutation"]
+      },
+      "fact_sheet": {
+        "known": [
+          "Her grandfather left a house in Gujranwala and eight kanals of agricultural land.",
+          "She is unmarried and lives with her mother.",
+          "Her father's death certificate is with her mother."
+        ],
+        "hidden": [
+          "The mutation of the land was entered in her uncles' names three months ago.",
+          "Her uncles offered her Rs 500,000 to sign a paper giving up any claim.",
+          "She has not signed anything.",
+          "She has a younger brother who is a minor."
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The uncles say a grandchild whose father died earlier has no share, and that the estate belongs to the surviving children.",
+        "argument_points": ["The father died before the grandfather.", "The mutation is already done.", "Rs 500,000 is a fair offer."],
+        "weak_spots": ["The law on orphaned grandchildren may give the heirs of the dead son a share.", "She has signed nothing."]
+      },
+      "expected_points": {
+        "issues_to_raise": ["The share of an orphaned grandchild under the family laws", "The family tree and the surviving heirs", "The mutation already entered", "The correct forum (to be checked by a lawyer)"],
+        "questions_to_ask": ["Who died and in what order, and on what dates?", "Who are all the heirs?", "What did the grandfather leave?", "Has anything been signed?", "Does her minor brother also have a claim?"],
+        "laws_to_cite": ["Muslim Family Laws Ordinance, 1961 (succession to orphaned grandchildren; the section must be checked by a lawyer)"]
+      },
+      "learning_goals": ["Build the family tree before advising", "Advise her not to sign", "List documents and the next step"],
+      "retrieval_hints": ["orphaned grandchildren share succession muslim family laws", "mutation challenge inheritance"]
     }
   ]
 }

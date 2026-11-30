@@ -6,9 +6,11 @@ The flow of one turn (docs/PRACTICE_SIMULATOR.md has the full walk-through):
       _owned_session        the session is yours and still active, time not up
       _clean_input          the answer is not empty or too long
       _chat_messages        history as model messages, coach hints left out
-      prompts.build_system  persona + secrets + style + what the AI already said
-      _ask                  ONE model call (Groq rate limit becomes SimulatorBusy)
-      _cap_reply            at most 3 sentences and 70 words, labels stripped
+      grounding.authorities_for   the knowledge-base hook (returns nothing yet)
+      prompts.build_system  fact sheet + persona + language + what the AI already said
+      _ask                  ONE model call (a Groq rate limit becomes SimulatorBusy)
+      split_speaker         JUDGE: or OPPOSING COUNSEL: tag (oral argument only)
+      cap_reply             at most 3 sentences / 60 words (Urdu: 2 / 35)
       commit                user turn and AI turn are saved together
 
 Nothing is saved if the model call fails, so the user can send the same
@@ -30,18 +32,24 @@ from app.core.exceptions import AIServiceUnavailable, NotAuthorized, NotFound, V
 from app.core.logging import logger
 from app.models.enums import UserRole
 from app.models.user import User
-from app.simulator import catalogue, prompts, scoring
-from app.simulator.errors import FeedbackInvalid, SessionActive, SessionEnded, SimulatorBusy, TimeLimitReached
+from app.simulator import catalogue, grounding, prompts, scoring
+from app.simulator.errors import (
+    FeedbackInvalid,
+    SessionActive,
+    SessionEnded,
+    SimulatorBusy,
+    TimeLimitReached,
+)
 from app.simulator.models import SimSession, SimTurn, utcnow
 
 HINT_LIMIT = 5
-REPLY_MAX_WORDS = 70
-REPLY_MAX_SENTENCES = 3
 COACH_CONTEXT_MESSAGES = 6
 COACH_CONTEXT_CHARS = 300
 COACH_MAX_TOKENS = 220
 TURN_TEMPERATURE = 0.7
 SUGGESTED_TURNS = 10
+# (max sentences, max words) of one AI turn, by language.
+REPLY_LIMITS = {"en": (3, 70), "ur": (2, 40)}
 
 
 def _aware(dt: datetime | None) -> datetime | None:
@@ -59,14 +67,29 @@ def _iso(dt: datetime | None) -> str | None:
 
 _STAGE = re.compile(r"\*[^*\n]{1,80}\*")
 _LABEL = re.compile(r"^\s*(?:[A-Z][\w.'-]*\s){0,3}[A-Z][\w.'-]*:\s+")
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE_END = re.compile(r"(?<=[.!?۔؟])\s+")      # also the Urdu full stop and question mark
+_TAG = re.compile(r"^\s*[*_\[]*\s*(JUDGE|OPPOSING\s+COUNSEL|COUNSEL)\s*[*_\]]*\s*[:：-]?\s*[*_\]]*\s*", re.I)
 
 
-def cap_reply(text: str, max_words: int = REPLY_MAX_WORDS, max_sentences: int = REPLY_MAX_SENTENCES) -> str:
+def split_speaker(text: str, default: str) -> tuple[str, str]:
+    """(persona, text). In oral argument the model starts with JUDGE: or
+    OPPOSING COUNSEL:; the tag is removed and becomes the turn's persona."""
+    m = _TAG.match(text or "")
+    if not m:
+        return default, text or ""
+    persona = "judge" if m.group(1).upper() == "JUDGE" else "counsel"
+    return persona, text[m.end():]
+
+
+def cap_reply(text: str, language: str = "en", max_words: int | None = None,
+              max_sentences: int | None = None) -> str:
     """Keep the AI's turn short and spoken: no stage directions or markdown,
-    no leading 'Judge:' label, at most 3 sentences and 70 words."""
-    t = _STAGE.sub(" ", text or "")
-    t = t.replace("**", "").replace("__", "").replace("`", "")
+    no leading 'Judge:' label, at most 3 sentences and 70 words (Urdu: 2 and 40)."""
+    sent_cap, word_cap = REPLY_LIMITS.get(language, REPLY_LIMITS["en"])
+    max_sentences = max_sentences or sent_cap
+    max_words = max_words or word_cap
+    t = (text or "").replace("**", "").replace("__", "").replace("`", "")
+    t = _STAGE.sub(" ", t)
     t = re.sub(r"\s+", " ", t).strip()
     t = _LABEL.sub("", t, count=1).strip().strip('"“”').strip()
     if not t:
@@ -121,7 +144,8 @@ class SimulatorService:
 
     @staticmethod
     def _turn_view(t: SimTurn) -> dict[str, Any]:
-        return {"idx": t.idx, "speaker": t.speaker, "text": t.text, "created_at": _iso(t.created_at)}
+        return {"idx": t.idx, "speaker": t.speaker, "persona": t.persona, "text": t.text,
+                "created_at": _iso(t.created_at)}
 
     def _session_view(self, sess: SimSession, turns: list[SimTurn]) -> dict[str, Any]:
         scenario = catalogue.get(sess.scenario_id)
@@ -129,6 +153,7 @@ class SimulatorService:
             "id": sess.id,
             "status": sess.status,
             "flavour": sess.flavour,
+            "language": sess.language,
             "scenario": catalogue.public(scenario),
             "started_at": _iso(sess.started_at),
             "ended_at": _iso(sess.ended_at),
@@ -141,8 +166,9 @@ class SimulatorService:
             "turns": [self._turn_view(t) for t in turns],
         }
 
-    def _add_turn(self, sess: SimSession, idx: int, speaker: str, text: str) -> SimTurn:
-        t = SimTurn(session_id=sess.id, idx=idx, speaker=speaker, text=text)
+    def _add_turn(self, sess: SimSession, idx: int, speaker: str, text: str,
+                  persona: str | None = None) -> SimTurn:
+        t = SimTurn(session_id=sess.id, idx=idx, speaker=speaker, text=text, persona=persona)
         self.db.add(t)
         return t
 
@@ -160,32 +186,41 @@ class SimulatorService:
             logger.warning(f"Simulator model call failed: {e.message} ({e.hint})")
             raise SimulatorBusy() from e
 
+    @staticmethod
+    def _check_language(language: str) -> str:
+        if language not in catalogue.LANGUAGES:
+            raise ValidationFailed(message="Language must be 'en' or 'ur'.", hint="Choose English or Urdu.")
+        return language
+
     # ------------------------------------------------------------ catalogue
 
-    def list_scenarios(self, area=None, mode=None, difficulty=None, q=None) -> dict[str, Any]:
-        items = catalogue.search(area, mode, difficulty, q)
+    def list_scenarios(self, topic=None, mode=None, difficulty=None, q=None) -> dict[str, Any]:
+        items = catalogue.search(topic, mode, difficulty, q)
         return {
             "items": items,
             "total": len(items),
             "notice": catalogue.notice(),
-            "areas": list(catalogue.AREAS),
+            "topics": [{"id": t, "label": catalogue.TOPIC_LABELS[t]} for t in catalogue.TOPICS],
             "modes": [{"id": m, "label": catalogue.MODE_LABELS[m]} for m in catalogue.MODES],
             "difficulties": list(catalogue.DIFFICULTIES),
+            "languages": [{"id": "en", "label": "English"}, {"id": "ur", "label": "اردو"}],
             "flavour": self.flavour,
         }
 
     # ------------------------------------------------------------ sessions
 
-    def start_session(self, scenario_id: str) -> dict[str, Any]:
+    def start_session(self, scenario_id: str, language: str = "en") -> dict[str, Any]:
+        language = self._check_language(language)
         scenario = catalogue.get(scenario_id)
         sess = SimSession(
             id=str(uuid.uuid4()),
             user_id=str(self.user.id),
             user_role=self.user.role.value,
             flavour=self.flavour,
+            language=language,
             scenario_id=scenario["id"],
             scenario_title=scenario["title"],
-            area=scenario["area"],
+            topic=scenario["topic"],
             mode=scenario["mode"],
             difficulty=scenario["difficulty"],
             time_limit_seconds=scenario["time_limit_minutes"] * 60 if self.flavour == "lawyer" else None,
@@ -193,7 +228,16 @@ class SimulatorService:
         self.db.add(sess)
         self.db.flush()
         # The AI speaks first, with the scenario's own opening line: no model call yet.
-        self._add_turn(sess, 0, "ai", scenario["opening_line"])
+        # In oral argument the judge opens with an attempt at reconciliation.
+        self._add_turn(sess, 0, "ai", catalogue.opening_line(scenario, language), scenario["ai_speaker"])
+        self.db.commit()
+        return self._session_view(sess, self._turns(sess.id))
+
+    def set_language(self, session_id: str, language: str) -> dict[str, Any]:
+        sess = self._owned_session(session_id)
+        if sess.status != "active":
+            raise SessionEnded()
+        sess.language = self._check_language(language)
         self.db.commit()
         return self._session_view(sess, self._turns(sess.id))
 
@@ -205,8 +249,8 @@ class SimulatorService:
         rows = self.db.scalars(
             select(SimSession).where(SimSession.user_id == str(self.user.id))
             .order_by(SimSession.started_at.desc()).limit(limit))
-        return [{"id": s.id, "scenario_id": s.scenario_id, "title": s.scenario_title, "area": s.area,
-                 "mode": s.mode, "difficulty": s.difficulty, "status": s.status,
+        return [{"id": s.id, "scenario_id": s.scenario_id, "title": s.scenario_title, "topic": s.topic,
+                 "mode": s.mode, "difficulty": s.difficulty, "language": s.language, "status": s.status,
                  "started_at": _iso(s.started_at), "user_turns": s.user_turns,
                  "overall": s.overall_score} for s in rows]
 
@@ -238,14 +282,21 @@ class SimulatorService:
         turns = self._turns(sess.id)
         messages = self._chat_messages(turns, answer)
         window = settings.SIMULATOR_HISTORY_MESSAGES
-        system = prompts.build_system(scenario, sess.flavour, answer, self._older_ai_statements(messages, window))
-        reply = cap_reply(self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE))
+        system = prompts.build_system(
+            scenario, sess.flavour, sess.language, sess.user_turns + 1, answer,
+            self._older_ai_statements(messages, window),
+            grounding.authorities_for(scenario, answer),          # the knowledge-base hook: empty today
+        )
+        raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+        persona, body = split_speaker(raw, scenario["ai_speaker"]) if scenario["mode"] == "oral_argument" \
+            else (scenario["ai_speaker"], raw)
+        reply = cap_reply(body, sess.language)
         if not reply:
             raise SimulatorBusy(message="The reply came back empty.", hint="Send your answer again.")
 
         next_idx = (turns[-1].idx + 1) if turns else 0
         user_turn = self._add_turn(sess, next_idx, "user", answer)
-        ai_turn = self._add_turn(sess, next_idx + 1, "ai", reply)
+        ai_turn = self._add_turn(sess, next_idx + 1, "ai", reply, persona)
         sess.user_turns += 1
         self.db.commit()
         return {
@@ -321,7 +372,7 @@ class SimulatorService:
         ended = _aware(sess.ended_at) or utcnow()
         duration = int((ended - _aware(sess.started_at)).total_seconds())
         stats = scoring.session_stats(user_texts, sess.hints_used, duration, sess.time_limit_seconds)
-        prompt = prompts.build_feedback_prompt(scenario, sess.flavour, transcript, stats)
+        prompt = prompts.build_feedback_prompt(scenario, sess.flavour, sess.language, transcript, stats)
 
         ai = get_ai_client()
         if not getattr(ai, "enabled", True):
@@ -344,6 +395,7 @@ class SimulatorService:
             raise
         report = {**body, "stats": stats, "disclaimer": scoring.DISCLAIMER,
                   "generated_by": "an AI language model (Groq), from a fixed rubric",
+                  "feedback_language": "English",
                   "generated_at": _iso(utcnow())}
         sess.feedback = report
         sess.overall_score = report["overall"]
@@ -352,10 +404,12 @@ class SimulatorService:
 
     def _report_view(self, sess: SimSession, turns: list[SimTurn]) -> dict[str, Any]:
         view = self._session_view(sess, turns)
+        scenario = catalogue.get(sess.scenario_id)
         return {
-            "session": {k: view[k] for k in ("id", "status", "flavour", "started_at", "ended_at",
+            "session": {k: view[k] for k in ("id", "status", "flavour", "language", "started_at", "ended_at",
                                               "user_turns", "hints_used", "time_limit_seconds")},
             "scenario": view["scenario"],
+            "expected": catalogue.reveal(scenario),      # the marker's guide, shown only after the session
             "report": sess.feedback,
             "note": None if sess.feedback else "No answers were given, so there is nothing to score.",
             "disclaimer": scoring.DISCLAIMER,
@@ -375,7 +429,7 @@ class SimulatorService:
         for s in rows:
             ended = _aware(s.ended_at)
             sessions.append({
-                "id": s.id, "scenario_id": s.scenario_id, "title": s.scenario_title, "area": s.area,
+                "id": s.id, "scenario_id": s.scenario_id, "title": s.scenario_title, "topic": s.topic,
                 "mode": s.mode, "difficulty": s.difficulty, "ended_at": _iso(ended),
                 "overall": s.overall_score, "scores": s.scores, "user_turns": s.user_turns,
                 "hints_used": s.hints_used,

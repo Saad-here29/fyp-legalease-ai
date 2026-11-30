@@ -24,7 +24,8 @@ class SimSession(SimBase):
     flavour: Mapped[str] = mapped_column(String(20), nullable=False)         # lawyer | student
     scenario_id: Mapped[str] = mapped_column(String(80), nullable=False)
     scenario_title: Mapped[str] = mapped_column(String(200), nullable=False)
-    area: Mapped[str] = mapped_column(String(30), nullable=False)
+    topic: Mapped[str] = mapped_column(String(30), nullable=False)
+    language: Mapped[str] = mapped_column(String(2), default="en", nullable=False)         # en | ur
     mode: Mapped[str] = mapped_column(String(30), nullable=False)
     difficulty: Mapped[str] = mapped_column(String(10), nullable=False)
     status: Mapped[str] = mapped_column(String(10), default="active", nullable=False)   # active | ended
@@ -45,5 +46,6 @@ class SimTurn(SimBase):
     session_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
     idx: Mapped[int] = mapped_column(Integer, nullable=False)
     speaker: Mapped[str] = mapped_column(String(10), nullable=False)        # user | ai | coach
+    persona: Mapped[str | None] = mapped_column(String(10), nullable=True)  # who the AI line is: judge | counsel | witness | client
     text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

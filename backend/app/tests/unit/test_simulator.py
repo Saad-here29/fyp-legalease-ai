@@ -1,0 +1,700 @@
+"""Practice Simulator (FR-PS-01..04): catalogue, routes, turn flow, coach hints,
+rubric scoring and progress. The language model is ALWAYS a fake here: these
+tests never reach Groq or any other provider."""
+
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.ai.client import RateLimitedError
+from app.core.exceptions import AIServiceUnavailable
+from app.core.security import create_access_token, hash_password
+from app.main import app
+from app.models.enums import UserRole
+from app.models.user import User
+from app.simulator import (  # noqa: F401  (models registers the tables)
+    catalogue,
+    grounding,
+    models,
+    prompts,
+    scoring,
+)
+from app.simulator.db import SimBase, get_sim_db
+from app.simulator.errors import FeedbackInvalid
+from app.simulator.models import SimSession, utcnow
+from app.simulator.service import HINT_LIMIT, SimulatorService, cap_reply, split_speaker
+
+SCENARIO = "fam-custody-xexam"          # a cross-examination of a witness
+JUDGE_SCENARIO = "fam-custody-argument"  # a judge who also speaks for the other side
+INTERVIEW = "fam-khula-interview"       # a client interview
+AUTHORITIES_HEADER = "AUTHORITIES (laws and judgments you may cite"
+
+
+# ------------------------------------------------------------------ fakes
+
+class FakeAI:
+    """Stands in for AIClient. Records every call; replies come from a queue."""
+
+    enabled = True
+
+    def __init__(self):
+        self.chat_calls: list[dict] = []
+        self.json_calls: list[dict] = []
+        self.chat_replies: list = []
+        self.json_replies: list = []
+
+    def chat(self, history, system="", *, max_tokens=0, reasoning_effort=None, temperature=0.3):
+        self.chat_calls.append({"history": list(history), "system": system, "max_tokens": max_tokens,
+                                "reasoning_effort": reasoning_effort})
+        reply = self.chat_replies.pop(0) if self.chat_replies else f"Reply number {len(self.chat_calls)}."
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def complete_json(self, prompt, system, *, max_tokens, temperature=0.0, reasoning_effort="low"):
+        self.json_calls.append({"prompt": prompt, "system": system, "max_tokens": max_tokens})
+        reply = self.json_replies.pop(0) if self.json_replies else GOOD_FEEDBACK
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+GOOD_FEEDBACK = """{
+  "scores": {
+    "legal_accuracy": {"score": 6, "quote": "where were you standing", "comment": "Sound start."},
+    "structure": {"score": 7, "quote": "", "comment": "One fact at a time."},
+    "clarity": {"score": 8, "quote": "", "comment": "Short questions."},
+    "relevance": {"score": 5, "quote": "", "comment": "Missed the loan."},
+    "etiquette": {"score": 9, "quote": "", "comment": "Respectful."}
+  },
+  "strengths": ["Short closed questions"],
+  "improvements": ["Ask about the first police statement"],
+  "missed_points": ["The unpaid loan"],
+  "summary": "A tidy cross-examination that missed the motive."
+}"""
+
+
+@pytest.fixture(autouse=True)
+def fake_ai(monkeypatch):
+    fake = FakeAI()
+    monkeypatch.setattr("app.simulator.service.get_ai_client", lambda: fake)
+
+    def _never(*_a, **_k):
+        raise AssertionError("a test reached the real AI client")
+    monkeypatch.setattr("app.ai.client.get_ai_client", _never)
+    return fake
+
+
+@pytest.fixture
+def sim_db():
+    eng = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SimBase.metadata.create_all(eng)
+    s = sessionmaker(bind=eng)()
+    yield s
+    s.close()
+    eng.dispose()
+
+
+def _user(db, email, role):
+    u = User(email=email, password_hash=hash_password("x"), full_name=email.split("@")[0], role=role,
+             is_active=True, is_verified=True)
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    # Plain values, not the ORM object: the route closes the (shared) main-database session
+    # before the model call, which would leave a held ORM object detached.
+    return SimpleNamespace(id=u.id, role=u.role, token_version=u.token_version, email=u.email)
+
+
+def _hdr(u):
+    return {"Authorization": f"Bearer {create_access_token(u.id, u.role.value, u.token_version)}"}
+
+
+@pytest.fixture
+def api(client, db_session, sim_db):
+    app.dependency_overrides[get_sim_db] = lambda: sim_db
+    users = {
+        "student": _user(db_session, "student1@gmail.com", UserRole.STUDENT),
+        "student2": _user(db_session, "student2@gmail.com", UserRole.STUDENT),
+        "lawyer": _user(db_session, "counsel1@gmail.com", UserRole.LAWYER),
+        "client": _user(db_session, "client1@gmail.com", UserRole.CLIENT),
+    }
+    return client, users
+
+
+def _start(client, user, scenario=SCENARIO):
+    r = client.post("/api/v1/simulator/sessions", json={"scenario_id": scenario}, headers=_hdr(user))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _say(client, user, sid, text):
+    return client.post(f"/api/v1/simulator/sessions/{sid}/turns", json={"text": text}, headers=_hdr(user))
+
+
+# ------------------------------------------------------------------ catalogue (FR-PS-01)
+
+def test_catalogue_has_twelve_family_law_scenarios_in_three_modes():
+    items = catalogue.all_scenarios()
+    assert len(items) == 12 and len({s["id"] for s in items}) == 12
+    assert set(catalogue.TOPICS) == {s["topic"] for s in items}           # every family-law topic is used
+    assert {s["mode"] for s in items} == set(catalogue.MODES)
+    assert not {"criminal", "commercial", "civil"} & set(catalogue.TOPICS)
+    text = " ".join(s["title"] + s["summary"] for s in items).lower()
+    assert "bail" not in text and "cheque" not in text and "invoice" not in text
+
+
+def test_every_scenario_has_the_structure_for_a_grounded_version():
+    for s in catalogue.all_scenarios():
+        assert all(s[k] for k in catalogue.REQUIRED), s["id"]
+        for block, keys in catalogue.NESTED.items():
+            assert all(s[block][k] for k in keys), (s["id"], block)
+        assert len(s["fact_sheet"]["hidden"]) >= 3 and s["retrieval_hints"] and s["opening_line_ur"]
+        assert catalogue.public(s)["review_status"] == "mock data, to be reviewed by a lawyer"
+
+
+def test_the_judge_opens_with_an_attempt_at_reconciliation_in_both_languages():
+    judges = [s for s in catalogue.all_scenarios() if s["mode"] == "oral_argument"]
+    assert len(judges) == 4 and all(s["ai_speaker"] == "judge" for s in judges)
+    for s in judges:
+        assert any(w in s["opening_line"].lower() for w in ("reconcil", "settle")), s["id"]
+        assert any(w in s["opening_line_ur"] for w in ("صلح", "طے")), s["id"]
+
+
+def test_public_view_never_carries_the_ai_secrets():
+    for s in catalogue.all_scenarios():
+        pub = catalogue.public(s)
+        assert not {"ai_persona", "fact_sheet", "opposing_theory", "expected_points", "retrieval_hints"} & set(pub)
+        assert set(pub["case_file"]) == set(s["user_sees"])
+
+
+def test_an_interview_shows_only_the_intake_note_not_the_papers():
+    s = catalogue.get(INTERVIEW)
+    assert list(catalogue.public(s)["case_file"]) == ["facts"] and s["case_file"]["documents"]
+
+
+def test_catalogue_filters():
+    assert {s["topic"] for s in catalogue.search(topic="maintenance")} == {"maintenance"}
+    assert {s["mode"] for s in catalogue.search(mode="oral_argument")} == {"oral_argument"}
+    assert {s["difficulty"] for s in catalogue.search(difficulty="hard")} == {"hard"}
+    assert [s["id"] for s in catalogue.search(q="paternal aunt")] == [SCENARIO]
+    assert catalogue.search(q="no such thing xyz") == []
+
+
+def test_unknown_scenario_is_404(api):
+    client, u = api
+    r = client.post("/api/v1/simulator/sessions", json={"scenario_id": "nope"}, headers=_hdr(u["student"]))
+    assert r.status_code == 404
+
+
+def test_system_prompts_stay_small_enough_for_the_groq_minute():
+    """A turn's prompt must stay near 500 tokens. This only guards against bloat, in words."""
+    for s in catalogue.all_scenarios():
+        system = prompts.build_system(s, "lawyer", "en", 1, "x", [])
+        assert len(system.split()) < 560, (s["id"], len(system.split()))
+
+
+# ------------------------------------------------------------------ access
+
+def test_simulator_needs_a_login_and_refuses_clients(api):
+    client, u = api
+    assert client.get("/api/v1/simulator/scenarios").status_code == 401
+    r = client.get("/api/v1/simulator/scenarios", headers=_hdr(u["client"]))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_authorized"
+
+
+def test_scenario_route_hides_secrets_and_filters(api):
+    client, u = api
+    r = client.get("/api/v1/simulator/scenarios", headers=_hdr(u["student"]))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == len(catalogue.all_scenarios()) and body["flavour"] == "student"
+    raw = r.text
+    for s in catalogue.all_scenarios():
+        for secret in (s["fact_sheet"]["hidden"] + s["opposing_theory"]["argument_points"]
+                       + s["expected_points"]["questions_to_ask"]):
+            assert secret not in raw
+    r = client.get("/api/v1/simulator/scenarios?topic=talaq&difficulty=medium", headers=_hdr(u["lawyer"]))
+    assert [s["id"] for s in r.json()["items"]] == ["fam-talaq-interview"]
+
+
+# ------------------------------------------------------------------ sessions
+
+def test_start_session_student_and_lawyer_modes(api):
+    client, u = api
+    s = _start(client, u["student"])
+    assert s["flavour"] == "student" and s["time_limit_seconds"] is None and s["hint_limit"] == HINT_LIMIT
+    assert [t["speaker"] for t in s["turns"]] == ["ai"]
+    assert s["turns"][0]["text"] == catalogue.get(SCENARIO)["opening_line"] and s["language"] == "en"
+    assert s["turns"][0]["persona"] == "witness"
+    l = _start(client, u["lawyer"])                                  # noqa: E741
+    assert l["flavour"] == "lawyer" and l["time_limit_seconds"] == 8 * 60
+    assert l["hint_limit"] == 0 and 0 < l["seconds_remaining"] <= 8 * 60
+
+
+def test_session_belongs_to_its_owner(api):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    assert client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).status_code == 200
+    assert client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student2"])).status_code == 404
+    assert _say(client, u["student2"], sid, "hello there").status_code == 404
+
+
+# ------------------------------------------------------------------ a turn (FR-PS-02)
+
+def test_turn_saves_both_sides_and_calls_the_model_once(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    fake_ai.chat_replies = ["Witness: *nods* I was at the gate, sir. It was late. I saw him clearly. Truly."]
+    r = _say(client, u["student"], sid, "  Where   were you standing?  ")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["user_turn"]["text"] == "Where were you standing?"
+    assert body["ai_turn"]["text"] == "I was at the gate, sir. It was late. I saw him clearly."   # label, action, 4th sentence cut
+    assert body["user_turns"] == 1
+    assert len(fake_ai.chat_calls) == 1
+    call = fake_ai.chat_calls[0]
+    assert call["history"][-1] == {"role": "user", "content": "Where were you standing?"}
+    assert call["reasoning_effort"] == "low" and call["max_tokens"] <= 600
+    assert "Shaheen Bibi" in call["system"] and "YOUR FACT SHEET" in call["system"]
+    assert "I don't remember" in call["system"] and body["ai_turn"]["persona"] == "witness"
+    again = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
+    assert [t["speaker"] for t in again["turns"]] == ["ai", "user", "ai"]
+
+
+def test_twelve_turns_stay_coherent_and_short(api, fake_ai):
+    """The window stays small, yet the AI is reminded of what it said before."""
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    for i in range(1, 13):
+        fake_ai.chat_replies = [f"Statement {i} about the night."]
+        assert _say(client, u["student"], sid, f"Question number {i} please").status_code == 200
+    assert len(fake_ai.chat_calls) == 12
+    assert all(len(c["history"]) <= 8 for c in fake_ai.chat_calls)           # short history
+    assert all(c["history"][-1]["role"] == "user" for c in fake_ai.chat_calls)
+    last = fake_ai.chat_calls[-1]
+    assert "WHAT YOU SAID EARLIER" in last["system"] and "Statement 1 about the night." in last["system"]
+    assert "Statement 11 about the night." not in last["system"]             # still inside the window, not repeated
+    assert "WHAT YOU SAID EARLIER" not in fake_ai.chat_calls[0]["system"]
+    full = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
+    assert full["user_turns"] == 12 and len(full["turns"]) == 25              # opening line + 12 pairs
+
+
+def test_busy_model_saves_nothing_and_says_try_again(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    for err in (RateLimitedError("429", 5), AIServiceUnavailable(message="x", hint="Groq: RateLimitError")):
+        fake_ai.chat_replies = [err]
+        r = _say(client, u["student"], sid, "Do you recall the time?")
+        assert r.status_code == 503
+        assert r.json()["error"]["code"] == "simulator_busy" and "again" in r.json()["error"]["hint"].lower()
+    full = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
+    assert full["user_turns"] == 0 and len(full["turns"]) == 1               # nothing was saved: no duplicates on retry
+    assert _say(client, u["student"], sid, "Do you recall the time?").status_code == 200
+
+
+def test_empty_and_overlong_answers_are_refused_without_a_model_call(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    assert _say(client, u["student"], sid, "   ").status_code == 422
+    assert _say(client, u["student"], sid, "word " * 400).status_code == 422
+    assert fake_ai.chat_calls == []
+
+
+def test_an_empty_model_reply_is_a_busy_error_not_a_blank_turn(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    fake_ai.chat_replies = ["   "]
+    assert _say(client, u["student"], sid, "Tell me about the torch.").status_code == 503
+
+
+def test_lawyer_time_limit_ends_turns(api, sim_db):
+    client, u = api
+    sid = _start(client, u["lawyer"])["id"]
+    sess = sim_db.get(SimSession, sid)
+    sess.started_at = utcnow() - timedelta(minutes=9)
+    sim_db.commit()
+    r = _say(client, u["lawyer"], sid, "One more question")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "time_limit_reached"
+    assert client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["lawyer"])).status_code == 200  # still ends
+
+
+def test_hostile_and_patient_modes_differ_and_judge_interrupts_long_answers(api, fake_ai):
+    client, u = api
+    s_id = _start(client, u["student"])["id"]
+    l_id = _start(client, u["lawyer"])["id"]
+    _say(client, u["student"], s_id, "Where were you standing?")
+    _say(client, u["lawyer"], l_id, "Where were you standing?")
+    student_sys, lawyer_sys = fake_ai.chat_calls[0]["system"], fake_ai.chat_calls[1]["system"]
+    assert "cooperative" in student_sys and "hostile" in lawyer_sys
+
+    long_text = "my submission is that " + "the petitioner is innocent " * 12
+    for who in ("student", "lawyer"):
+        sid = _start(client, u[who], JUDGE_SCENARIO)["id"]
+        _say(client, u[who], sid, long_text)
+    student_judge, lawyer_judge = fake_ai.chat_calls[-2]["system"], fake_ai.chat_calls[-1]["system"]
+    assert prompts.INTERRUPT_LINE in lawyer_judge and prompts.INTERRUPT_LINE not in student_judge
+    sid = _start(client, u["lawyer"], JUDGE_SCENARIO)["id"]
+    _say(client, u["lawyer"], sid, "The grounds are delay and ill health.")
+    assert prompts.INTERRUPT_LINE not in fake_ai.chat_calls[-1]["system"]   # a short answer is not interrupted
+
+
+# ------------------------------------------------------------------ coach hint
+
+def test_coach_hint_for_students_only_with_a_limit(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    for n in range(1, HINT_LIMIT + 1):
+        fake_ai.chat_replies = [f"Try asking about the light, hint {n}."]
+        r = client.post(f"/api/v1/simulator/sessions/{sid}/hint", headers=_hdr(u["student"]))
+        assert r.status_code == 200 and r.json()["hints_used"] == n
+    r = client.post(f"/api/v1/simulator/sessions/{sid}/hint", headers=_hdr(u["student"]))
+    assert r.status_code == 422 and "hints" in r.json()["error"]["message"]
+    full = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
+    assert [t["speaker"] for t in full["turns"]].count("coach") == HINT_LIMIT
+    # Hints never reach the witness: the next turn's history has user and AI lines only.
+    fake_ai.chat_calls.clear()
+    _say(client, u["student"], sid, "Where were you standing?")
+    assert all("hint" not in m["content"] for m in fake_ai.chat_calls[0]["history"])
+    lawyer_sid = _start(client, u["lawyer"])["id"]
+    r = client.post(f"/api/v1/simulator/sessions/{lawyer_sid}/hint", headers=_hdr(u["lawyer"]))
+    assert r.status_code == 403
+
+
+# ------------------------------------------------------------------ feedback (FR-PS-03)
+
+def test_end_session_makes_one_feedback_call_and_stores_the_report(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    _say(client, u["student"], sid, "Where were you standing when you saw him?")
+    _say(client, u["student"], sid, "Was the torch working that night?")
+    r = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["student"]))
+    assert r.status_code == 200, r.text
+    rep = r.json()["report"]
+    assert len(fake_ai.json_calls) == 1
+    assert set(rep["criteria"]) == set(scoring.CRITERIA)
+    assert rep["overall"] == 69.0                  # 0.30*6 + 0.20*7 + 0.20*8 + 0.15*5 + 0.15*9 = 6.9 -> 69.0
+    assert rep["band"] == "Good"
+    assert rep["criteria"]["legal_accuracy"]["quote"] == "where were you standing"
+    assert rep["criteria"]["legal_accuracy"]["quote_verified"] is True
+    assert rep["improvements"] and rep["missed_points"] and rep["stats"]["user_turns"] == 2
+    exp = r.json()["expected"]["expected_points"]                     # the marker's guide appears only now
+    assert exp["issues_to_raise"] and exp["laws_to_cite"]
+    assert "AI" in r.json()["disclaimer"] and "learning aid" in r.json()["disclaimer"]
+    prompt = fake_ai.json_calls[0]["prompt"]
+    assert "Where were you standing" in prompt and "Secret facts" in prompt and "Expected issues" in prompt
+    assert "Session language: English" in prompt
+    assert [t["speaker"] for t in r.json()["transcript"]] == ["ai", "user", "ai", "user", "ai"]
+    # Stored: reading the report again makes no second model call.
+    again = client.get(f"/api/v1/simulator/sessions/{sid}/report", headers=_hdr(u["student"]))
+    assert again.json()["report"]["overall"] == 69.0 and len(fake_ai.json_calls) == 1
+    # An ended session takes no more turns.
+    assert _say(client, u["student"], sid, "One more").status_code == 409
+
+
+def test_a_quote_the_user_never_said_is_not_shown(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    _say(client, u["student"], sid, "Where were you standing when you saw him?")
+    fake_ai.json_replies = [GOOD_FEEDBACK.replace("where were you standing", "I put it to you that you lied")]
+    rep = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["student"])).json()["report"]
+    c = rep["criteria"]["legal_accuracy"]
+    assert c["quote"] is None and c["quote_verified"] is False and c["score"] == 6
+
+
+def test_end_without_answers_has_no_feedback_and_no_model_call(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    r = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["student"]))
+    assert r.status_code == 200 and r.json()["report"] is None and "nothing to score" in r.json()["note"]
+    assert fake_ai.json_calls == []
+
+
+def test_report_of_a_running_session_is_refused(api):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    r = client.get(f"/api/v1/simulator/sessions/{sid}/report", headers=_hdr(u["student"]))
+    assert r.status_code == 409 and r.json()["error"]["code"] == "session_active"
+
+
+def test_busy_or_unreadable_feedback_can_be_retried_without_losing_the_session(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    _say(client, u["student"], sid, "Where were you standing when you saw him?")
+    fake_ai.json_replies = [RateLimitedError("429", 4), "this is not json", GOOD_FEEDBACK]
+    h = _hdr(u["student"])
+    r = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=h)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "simulator_busy"
+    r = client.get(f"/api/v1/simulator/sessions/{sid}/report", headers=h)           # session already ended
+    assert r.status_code == 502 and r.json()["error"]["code"] == "feedback_invalid"
+    r = client.get(f"/api/v1/simulator/sessions/{sid}/report", headers=h)
+    assert r.status_code == 200 and r.json()["report"]["overall"] == 69.0
+    assert len(fake_ai.json_calls) == 3
+
+
+# ------------------------------------------------------------------ progress (FR-PS-04)
+
+def _finish(client, user, scenario, fake_ai, scores):
+    sid = _start(client, user, scenario)["id"]
+    _say(client, user, sid, "Where were you standing when you saw him?")
+    body = {"scores": {k: {"score": v, "quote": "", "comment": "ok"} for k, v in zip(scoring.CRITERIA, scores, strict=False)},
+            "strengths": ["a"], "improvements": ["b"], "missed_points": [], "summary": "s"}
+    import json
+    fake_ai.json_replies = [json.dumps(body)]
+    assert client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(user)).status_code == 200
+    return sid
+
+
+def test_progress_per_student_and_the_fr_ps_04_url(api, fake_ai):
+    client, u = api
+    me = u["student"]
+    empty = client.get("/api/v1/simulator/progress", headers=_hdr(me)).json()
+    assert empty["sessions_completed"] == 0 and empty["average_overall"] is None and empty["trend"] == []
+    _finish(client, me, SCENARIO, fake_ai, (4, 4, 4, 4, 4))
+    _finish(client, me, INTERVIEW, fake_ai, (8, 8, 8, 8, 8))
+    _start(client, me)                                                # a session left running does not count
+    prog = client.get(f"/api/v1/students/{me.id}/progress", headers=_hdr(me))
+    assert prog.status_code == 200
+    p = prog.json()
+    assert p["sessions_completed"] == 2 and p["average_overall"] == 60.0 and p["best_overall"] == 80.0
+    assert [t["overall"] for t in p["trend"]] == [40.0, 80.0]
+    assert p["by_topic"] == {"custody_guardianship": 40.0, "khula_dissolution": 80.0}
+    assert p["scenarios_tried"] == 2 and p["scenarios_total"] == len(catalogue.all_scenarios())
+    same = client.get(f"/api/v1/simulator/students/{me.id}/progress", headers=_hdr(me)).json()
+    assert same["average_overall"] == 60.0
+    other = client.get(f"/api/v1/students/{me.id}/progress", headers=_hdr(u["student2"]))
+    assert other.status_code == 403                                   # nobody else reads it
+    assert client.get("/api/v1/simulator/progress", headers=_hdr(u["student2"])).json()["sessions_completed"] == 0
+
+
+# ------------------------------------------------------------------ scoring logic (no HTTP)
+
+def _raw(**scores):
+    return {"scores": {k: {"score": v, "quote": "", "comment": "c"} for k, v in scores.items()}}
+
+
+def test_overall_is_the_weighted_mean_and_ignores_the_models_own_total():
+    raw = _raw(legal_accuracy=10, structure=10, clarity=10, relevance=10, etiquette=10)
+    raw["overall"] = 12
+    assert scoring.normalise(raw, [])["overall"] == 100.0
+    raw = _raw(legal_accuracy=0, structure=10, clarity=10, relevance=10, etiquette=10)
+    assert scoring.normalise(raw, [])["overall"] == 70.0                    # legal accuracy carries 30%
+
+
+def test_scores_are_clamped_rounded_and_missing_ones_reweighted():
+    n = scoring.normalise(_raw(legal_accuracy=14, structure=-3, clarity="7.6", relevance=None), [])
+    assert n["criteria"]["legal_accuracy"]["score"] == 10 and n["criteria"]["structure"]["score"] == 0
+    assert n["criteria"]["clarity"]["score"] == 8
+    assert n["criteria"]["relevance"]["score"] is None and n["criteria"]["etiquette"]["score"] is None
+    assert n["criteria"]["etiquette"]["comment"] == "Not scored."          # no comment was given for it
+    # weights 0.30, 0.20, 0.20 re-spread: (0.3*10 + 0.2*0 + 0.2*8) / 0.7
+    assert n["overall"] == pytest.approx(100 * (3.0 + 0 + 1.6) / 10 / 0.7, abs=0.1)
+
+
+def test_no_scores_at_all_is_an_error():
+    with pytest.raises(FeedbackInvalid):
+        scoring.normalise({"scores": {}}, [])
+    with pytest.raises(FeedbackInvalid):
+        scoring.normalise({"summary": "x"}, [])
+
+
+def test_quote_check_ignores_case_and_punctuation_and_short_quotes():
+    said = ["Was the torch working, that night?"]
+    assert scoring.quote_in("was the torch working that night", said)
+    assert not scoring.quote_in("torch", said)                      # under three words never counts
+    assert not scoring.quote_in("did you sleep at your post", said)
+    assert not scoring.quote_in("", said)
+
+
+def test_parse_json_accepts_fences_and_surrounding_text_but_not_garbage():
+    assert scoring.parse_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert scoring.parse_json('Here you go: {"a": 1} Thanks.') == {"a": 1}
+    for bad in ("", "no json here", "[1, 2]", "{broken"):
+        with pytest.raises(FeedbackInvalid):
+            scoring.parse_json(bad)
+
+
+@pytest.mark.parametrize("score,label", [(100, "Strong"), (80, "Strong"), (79.9, "Good"), (60, "Good"),
+                                         (59, "Developing"), (40, "Developing"), (39, "Needs work"), (None, "Not scored")])
+def test_bands(score, label):
+    assert scoring.band(score) == label
+
+
+def test_progress_aggregation_trend_weakest_and_change():
+    def s(i, overall, **scores):
+        base = dict.fromkeys(scoring.CRITERIA, 5)
+        base.update(scores)
+        return {"id": str(i), "scenario_id": f"sc{i % 3}", "title": f"T{i}", "topic": "talaq" if i % 2 else "maintenance",
+                "mode": "oral_argument", "difficulty": "easy", "ended_at": f"2026-11-0{i}T10:00:00+00:00",
+                "overall": overall, "scores": base, "user_turns": 5, "hints_used": 1, "seconds": 600}
+    rows = [s(1, 40, clarity=2), s(2, 50, clarity=3), s(3, 60), s(4, 70), s(5, 80), s(6, None)]
+    rows[5]["scores"] = None
+    p = scoring.progress(rows, 12)
+    assert p["sessions_completed"] == 6 and p["sessions_scored"] == 5
+    assert p["average_overall"] == 60.0 and p["best_overall"] == 80
+    assert p["change_first3_to_last3"] == 20.0                      # mean(60,70,80) - mean(40,50,60)
+    assert p["weakest_criterion"] == "clarity" and p["minutes_practised"] == 60.0 and p["hints_used"] == 6
+    assert [t["overall"] for t in p["trend"]] == [40, 50, 60, 70, 80]
+    assert p["recent"][0]["id"] == "6"                              # newest first
+    assert scoring.progress([], 12)["average_overall"] is None
+
+
+# ------------------------------------------------------------------ prompts and reply clean-up
+
+def test_cap_reply_keeps_three_short_sentences_without_labels_or_actions():
+    assert cap_reply("One. Two. Three. Four. Five.") == "One. Two. Three."
+    assert cap_reply("**Witness:** *shifts* I was asleep, sir.") == "I was asleep, sir."
+    assert cap_reply('"I saw him."') == "I saw him."
+    long = " ".join(f"word{i}" for i in range(200)) + "."
+    assert len(cap_reply(long).split()) <= 71 and cap_reply(long).endswith("...")
+    assert cap_reply("") == "" and cap_reply("  *sighs*  ") == ""
+
+
+def test_older_statements_are_only_what_fell_out_of_the_window():
+    msgs = [{"role": "assistant" if i % 2 == 0 else "user", "content": f"m{i}"} for i in range(20)]
+    older = __import__("app.simulator.service", fromlist=["SimulatorService"]).SimulatorService._older_ai_statements(msgs, 8)
+    assert older == ["m0", "m2", "m4", "m6", "m8", "m10"]           # the assistant lines in msgs[:12]
+    assert all(len(s) <= prompts.OLDER_STATEMENT_CHARS for s in older)
+
+
+def test_system_prompt_carries_the_scenario_but_not_the_users_words():
+    s = catalogue.get(SCENARIO)
+    system = prompts.build_system(s, "student", "en", 1, "SECRET-USER-PHRASE", [])
+    assert s["ai_role"] in system and all(h in system for h in s["fact_sheet"]["hidden"])
+    assert "SECRET-USER-PHRASE" not in system
+    assert "never invent a fact" in system and "at most 60 words" in system
+
+
+# ------------------------------------------------------------------ the family-court judge
+
+def test_the_judge_tries_reconciliation_on_the_first_exchange_only(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"], JUDGE_SCENARIO)["id"]
+    _say(client, u["student"], sid, "My client has tried; the husband refused to talk.")
+    _say(client, u["student"], sid, "Then I ask the court to hear the welfare argument.")
+    first, second = fake_ai.chat_calls[0]["system"], fake_ai.chat_calls[1]["system"]
+    assert prompts.RECONCILE_LINE in first and prompts.RECONCILE_LINE not in second
+
+
+def test_in_oral_argument_the_judge_also_speaks_for_the_other_side(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"], JUDGE_SCENARIO)["id"]
+    fake_ai.chat_replies = ["OPPOSING COUNSEL: My Lady, the mother has remarried. That changes the home.",
+                            "JUDGE: Counsel, what is the evidence for that?", "Please continue."]
+    personas = []
+    for text in ("The child is settled.", "He is doing well at school.", "I ask for custody."):
+        r = _say(client, u["student"], sid, text)
+        personas.append((r.json()["ai_turn"]["persona"], r.json()["ai_turn"]["text"]))
+    assert personas[0] == ("counsel", "My Lady, the mother has remarried. That changes the home.")
+    assert personas[1] == ("judge", "Counsel, what is the evidence for that?")
+    assert personas[2][0] == "judge"                                     # no tag: the judge
+    system = fake_ai.chat_calls[0]["system"]
+    assert "OPPOSING COUNSEL" in system and "THE OTHER SIDE'S CASE" in system and "CASE FILE" in system
+    # A witness or a client never gets the other side's case or a speaker tag.
+    wid = _start(client, u["student"], SCENARIO)["id"]
+    _say(client, u["student"], wid, "Where were you standing?")
+    assert "THE OTHER SIDE'S CASE" not in fake_ai.chat_calls[-1]["system"]
+
+
+def test_split_speaker_tags():
+    assert split_speaker("JUDGE: Go on.", "judge") == ("judge", "Go on.")
+    assert split_speaker("**Opposing Counsel:** No, my lady.", "judge") == ("counsel", "No, my lady.")
+    assert split_speaker("[JUDGE] Proceed.", "judge") == ("judge", "Proceed.")
+    assert split_speaker("Just text.", "judge") == ("judge", "Just text.")
+
+
+def test_the_fact_sheet_rule_names_what_to_say_when_it_does_not_cover_a_question():
+    w = prompts.build_system(catalogue.get(SCENARIO), "student", "en", 2, "q", [])
+    j = prompts.build_system(catalogue.get(JUDGE_SCENARIO), "student", "en", 2, "q", [])
+    c = prompts.build_system(catalogue.get(INTERVIEW), "student", "ur", 2, "q", [])
+    assert "I don't remember." in w and "Answer ONLY from it" in w
+    assert "That is not in the file before me." in j
+    assert "مجھے یاد نہیں۔" in c                                          # the same rule, in Urdu
+
+
+# ------------------------------------------------------------------ grounding hook (not connected)
+
+def test_the_knowledge_base_hook_returns_nothing_today_and_adds_no_authorities_block(api, fake_ai):
+    assert grounding.authorities_for(catalogue.get(JUDGE_SCENARIO), "anything") == []
+    client, u = api
+    sid = _start(client, u["student"], JUDGE_SCENARIO)["id"]
+    _say(client, u["student"], sid, "The welfare of the child comes first.")
+    assert AUTHORITIES_HEADER not in fake_ai.chat_calls[0]["system"]
+
+
+def test_authorities_from_the_hook_reach_the_judge_but_never_a_witness(api, fake_ai, monkeypatch):
+    auth = grounding.Authority("statute", "Guardians and Wards Act, 1890, s.17", "welfare of the minor")
+    monkeypatch.setattr("app.simulator.service.grounding.authorities_for", lambda *_a, **_k: [auth])
+    client, u = api
+    jid = _start(client, u["student"], JUDGE_SCENARIO)["id"]
+    _say(client, u["student"], jid, "The welfare of the child comes first.")
+    assert AUTHORITIES_HEADER in fake_ai.chat_calls[-1]["system"] and "s.17" in fake_ai.chat_calls[-1]["system"]
+    wid = _start(client, u["student"], SCENARIO)["id"]
+    _say(client, u["student"], wid, "Where were you standing?")
+    assert AUTHORITIES_HEADER not in fake_ai.chat_calls[-1]["system"]
+
+
+# ------------------------------------------------------------------ Urdu mode
+
+URDU_REPLY = "جی، میں بچے سے دو بار ملی ہوں۔ آخری بار آٹھ ماہ پہلے۔ باقی مجھے یاد نہیں۔"
+
+
+def test_an_urdu_session_opens_in_urdu_and_the_model_is_told_to_reply_in_urdu(api, fake_ai):
+    client, u = api
+    r = client.post("/api/v1/simulator/sessions", json={"scenario_id": SCENARIO, "language": "ur"},
+                    headers=_hdr(u["student"]))
+    assert r.status_code == 201 and r.json()["language"] == "ur"
+    assert r.json()["turns"][0]["text"] == catalogue.get(SCENARIO)["opening_line_ur"]
+    sid = r.json()["id"]
+    fake_ai.chat_replies = [URDU_REPLY]
+    out = _say(client, u["student"], sid, "آپ نے بچے کو کتنی بار دیکھا؟")
+    assert out.status_code == 200
+    system = fake_ai.chat_calls[0]["system"]
+    assert "Urdu script" in system and "never Roman Urdu" in system and "FIR, affidavit" in system
+    assert "reply in English" not in system
+    assert out.json()["ai_turn"]["text"] == "جی، میں بچے سے دو بار ملی ہوں۔ آخری بار آٹھ ماہ پہلے۔"   # 2 sentences at most
+    assert out.json()["user_turn"]["text"] == "آپ نے بچے کو کتنی بار دیکھا؟"
+
+
+def test_the_language_can_be_switched_mid_session_and_is_checked(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    h = _hdr(u["student"])
+    r = client.patch(f"/api/v1/simulator/sessions/{sid}/language", json={"language": "ur"}, headers=h)
+    assert r.status_code == 200 and r.json()["language"] == "ur"
+    _say(client, u["student"], sid, "کیا آپ وہاں تھیں؟")
+    assert "Urdu script" in fake_ai.chat_calls[0]["system"]
+    assert client.patch(f"/api/v1/simulator/sessions/{sid}/language", json={"language": "fr"}, headers=h).status_code == 422
+    bad = client.post("/api/v1/simulator/sessions", json={"scenario_id": SCENARIO, "language": "fr"}, headers=h)
+    assert bad.status_code == 422
+
+
+def test_urdu_feedback_is_asked_in_english_and_the_users_urdu_quote_is_verified(api, fake_ai):
+    client, u = api
+    sid = client.post("/api/v1/simulator/sessions", json={"scenario_id": SCENARIO, "language": "ur"},
+                      headers=_hdr(u["student"])).json()["id"]
+    _say(client, u["student"], sid, "آپ نے بچے کو آخری بار کب دیکھا تھا؟")
+    fake_ai.json_replies = [GOOD_FEEDBACK.replace("where were you standing", "آخری بار کب دیکھا")]
+    rep = client.post(f"/api/v1/simulator/sessions/{sid}/end", headers=_hdr(u["student"])).json()["report"]
+    prompt = fake_ai.json_calls[0]["prompt"]
+    assert "Session language: Urdu" in prompt and "comment in English" in fake_ai.json_calls[0]["system"]
+    assert rep["criteria"]["legal_accuracy"]["quote_verified"] is True
+    assert rep["feedback_language"] == "English"
+
+
+def test_urdu_replies_are_capped_at_two_sentences_with_the_urdu_full_stop():
+    assert cap_reply("پہلا جملہ۔ دوسرا جملہ۔ تیسرا جملہ۔", "ur") == "پہلا جملہ۔ دوسرا جملہ۔"
+    assert cap_reply("کیا آپ وہاں تھیں؟ جی ہاں۔ پھر کیا ہوا؟", "ur") == "کیا آپ وہاں تھیں؟ جی ہاں۔"
+    assert cap_reply("One. Two. Three. Four.", "en") == "One. Two. Three."
+    assert "FIR" in cap_reply("میں نے FIR درج کرائی۔", "ur")                # English terms stay as they are
+    long = " ".join(["لفظ"] * 100) + "۔"
+    assert len(cap_reply(long, "ur").split()) <= 41
+
+
+def test_older_statements_helper_is_a_static_method():
+    msgs = [{"role": "assistant" if i % 2 == 0 else "user", "content": f"m{i}"} for i in range(20)]
+    assert SimulatorService._older_ai_statements(msgs, 8) == ["m0", "m2", "m4", "m6", "m8", "m10"]

@@ -6,7 +6,7 @@ app/simulator/service.py; sessions and turns live in the simulator's own
 SQLite database (app/simulator/db.py)."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
@@ -36,6 +36,11 @@ SimDb = Annotated[Session, Depends(get_sim_db)]
 
 class StartSessionRequest(BaseModel):
     scenario_id: str = Field(min_length=1, max_length=80)
+    language: Literal["en", "ur"] = "en"
+
+
+class LanguageRequest(BaseModel):
+    language: Literal["en", "ur"]
 
 
 class TurnRequest(BaseModel):
@@ -44,18 +49,18 @@ class TurnRequest(BaseModel):
     text: str = Field(max_length=20_000)
 
 
-@router.get("/scenarios", summary="Scenario catalogue (FR-PS-01), filterable. Mock data: hidden facts never leave the server")
+@router.get("/scenarios", summary="Family-law scenario catalogue (FR-PS-01), filterable. Mock data: fact sheets never leave the server")
 def list_scenarios(
     user: SimUser, sim_db: SimDb,
-    area: str | None = Query(None), mode: str | None = Query(None),
+    topic: str | None = Query(None), mode: str | None = Query(None),
     difficulty: str | None = Query(None), q: str | None = Query(None, max_length=100),
 ):
-    return SimulatorService(sim_db, user).list_scenarios(area, mode, difficulty, q)
+    return SimulatorService(sim_db, user).list_scenarios(topic, mode, difficulty, q)
 
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED, summary="Start a practice session")
 def start_session(payload: StartSessionRequest, user: SimUser, sim_db: SimDb):
-    return SimulatorService(sim_db, user).start_session(payload.scenario_id)
+    return SimulatorService(sim_db, user).start_session(payload.scenario_id, payload.language)
 
 
 @router.get("/sessions", summary="My recent sessions")
@@ -66,6 +71,11 @@ def list_sessions(user: SimUser, sim_db: SimDb):
 @router.get("/sessions/{session_id}", summary="One session with its transcript (resume)")
 def get_session(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).get_session(str(session_id))
+
+
+@router.patch("/sessions/{session_id}/language", summary="Switch a running session between English and Urdu")
+def set_language(session_id: uuid.UUID, payload: LanguageRequest, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).set_language(str(session_id), payload.language)
 
 
 @router.post("/sessions/{session_id}/turns", summary="Send your answer; get the AI's reply (FR-PS-02)")

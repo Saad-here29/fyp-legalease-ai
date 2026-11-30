@@ -2,13 +2,16 @@
 the feedback call. Kept short on purpose: Groq's free tier allows 8,000
 tokens a minute for every AI feature in the app.
 
-Nothing here depends on what a particular user types. The only rule driven by
-the user's text is the "interruption" rule, and it only looks at the length
-of the last answer."""
+Nothing here depends on what a particular user types. The only rules driven
+by the user's text are the "interruption" rule (it only counts the words of
+the last answer) and the "first exchange" reconciliation rule (it only counts
+the turn number)."""
 
 from __future__ import annotations
 
 from typing import Any
+
+from app.simulator.grounding import CITING_ROLES, Authority
 
 # ---------------------------------------------------------------- persona
 
@@ -18,22 +21,13 @@ MODE_RULES = {
         "knowledge."
     ),
     "oral_argument": (
-        "You are the judge hearing the advocate's argument. Ask for the legal ground behind claims, test "
-        "the weakest point, and decide nothing until the advocate has finished."
+        "You are the family court judge hearing the advocate. You also speak for the OTHER side's "
+        "counsel when you put one of their points. Ask for the legal ground behind claims and test the "
+        "weakest point. Decide nothing until the advocate has finished."
     ),
     "client_interview": (
         "The user is a lawyer taking your instructions. Speak as the client: your story, your feelings, "
         "what you want. You do not know the law."
-    ),
-    "objections_drill": (
-        "You are opposing counsel examining your own witness. Ask ONE question per turn, following your "
-        "question plan in order. If the user objects: rephrase if the objection is right, politely "
-        "defend the question if it is wrong. If the user says nothing about a question, move to the next."
-    ),
-    "dictated_drafting": (
-        "You are the senior advocate. The user dictates a draft paragraph by paragraph. React as a "
-        "reviewer: say what is missing, wrong or unclear in what was just dictated, and what to dictate "
-        "next. Do not write the draft for them."
     ),
 }
 
@@ -41,7 +35,7 @@ STYLE_STUDENT = {
     "judge": "Be patient and encouraging. Give a short nudge when the student is stuck.",
     "witness": "Be cooperative and polite. If the student is stuck, answer a little more fully.",
     "client": "Be warm and open. Help the student by answering clearly.",
-    "counsel": "Be friendly and clear. Slow down, and say gently when an answer is close.",
+    "counsel": "Be friendly and clear.",
 }
 STYLE_LAWYER = {
     "judge": "Be impatient and strict. Interrupt mid-point with a pointed question whenever an answer is "
@@ -49,7 +43,7 @@ STYLE_LAWYER = {
     "witness": "Be hostile and evasive. Answer narrowly, challenge the question, add self-serving remarks, "
                "and give way only to precise closed questions.",
     "client": "Be difficult: emotional, digressive, and resistant to advice at first.",
-    "counsel": "Be aggressive and quick. Argue back, and interrupt if the user rambles.",
+    "counsel": "Be aggressive and quick. Argue back.",
 }
 DIFFICULTY_LINE = {
     "easy": "Be forgiving: a good attempt gets a clear response.",
@@ -57,10 +51,43 @@ DIFFICULTY_LINE = {
     "hard": "Be demanding: vague or sloppy points get pushed back.",
 }
 
+# What the AI says when asked something its fact sheet does not cover.
+UNKNOWN_REPLY = {
+    ("en", "witness"): "I don't remember.",
+    ("en", "client"): "I don't remember.",
+    ("en", "judge"): "That is not in the file before me.",
+    ("en", "counsel"): "I don't have that in my file.",
+    ("ur", "witness"): "مجھے یاد نہیں۔",
+    ("ur", "client"): "مجھے یاد نہیں۔",
+    ("ur", "judge"): "یہ ریکارڈ پر نہیں ہے۔",
+    ("ur", "counsel"): "یہ میری فائل میں نہیں ہے۔",
+}
+
+LANGUAGE_RULE = {
+    "en": "LANGUAGE: reply in English.",
+    "ur": (
+        "LANGUAGE: reply in simple spoken Pakistani Urdu, written in Urdu script (never Roman Urdu). "
+        "Use 1 or 2 short sentences, at most 35 words. Keep terms such as FIR, affidavit, court, notice "
+        "and nikahnama in English letters, as people say them. Keep any JUDGE: or OPPOSING COUNSEL: tag in "
+        "English."
+    ),
+}
+LENGTH_RULE = {"en": "Reply in 1 to 3 short spoken sentences (at most 60 words).",
+               "ur": "Reply in 1 or 2 short spoken sentences."}
+
 LONG_ANSWER_WORDS = 45
 INTERRUPT_LINE = (
     "The advocate's last answer was long. Begin your reply by cutting in (for example 'Counsel, one "
     "moment...') and ask one pointed question about it."
+)
+RECONCILE_LINE = (
+    "This is the first exchange. A family court must first try for reconciliation. React to what the "
+    "advocate said about reconciliation (ask what steps were taken, or whether the client would try "
+    "again). Invite the arguments only if reconciliation is clearly not possible."
+)
+SPEAKER_TAG_LINE = (
+    "Start your reply with the tag JUDGE: when you speak as the judge, or OPPOSING COUNSEL: when you put "
+    "the other side's point. Use OPPOSING COUNSEL about one turn in three, and never both in one reply."
 )
 
 OLDER_STATEMENTS_MAX = 8
@@ -71,29 +98,58 @@ def word_count(text: str) -> int:
     return len(text.split())
 
 
-def build_system(scenario: dict[str, Any], flavour: str, last_user_text: str,
-                 older_ai_statements: list[str]) -> str:
-    """The system prompt for ONE AI turn."""
+def _bullets(items: list[str]) -> str:
+    return "\n".join(f"- {i}" for i in items)
+
+
+def _authorities_block(authorities: list[Authority]) -> str:
+    lines = [f"- {a.citation}: {a.text}" for a in authorities]
+    return "AUTHORITIES (laws and judgments you may cite; cite only these, exactly as written):\n" + "\n".join(lines)
+
+
+def build_system(scenario: dict[str, Any], flavour: str, language: str, user_turn_no: int,
+                 last_user_text: str, older_ai_statements: list[str],
+                 authorities: list[Authority] | None = None) -> str:
+    """The system prompt for ONE AI turn. user_turn_no is 1 for the advocate's first answer."""
     speaker = scenario["ai_speaker"]
+    mode = scenario["mode"]
     style = (STYLE_LAWYER if flavour == "lawyer" else STYLE_STUDENT)[speaker]
-    facts = "\n".join(f"- {f}" for f in scenario["facts"])
-    secrets = "\n".join(f"- {h}" for h in scenario["hidden_facts"])
+    sheet = scenario["fact_sheet"]
+    unknown = UNKNOWN_REPLY[(language, speaker)]
     parts = [
-        f"You are role-playing {scenario['ai_role']} in a Pakistani legal practice exercise. All facts are "
-        f"invented. The user is: {scenario['user_role']}.",
-        f"CASE FACTS (known to both):\n{facts}",
-        f"YOUR PERSONA: {scenario['ai_persona']}",
-        f"WHAT ONLY YOU KNOW (reveal one item only when the user asks a precise question that would "
-        f"uncover it; never volunteer, never reveal several at once, never contradict these):\n{secrets}",
-        f"HOW TO ACT: {MODE_RULES[scenario['mode']]} {style} {DIFFICULTY_LINE[scenario['difficulty']]}",
-        "RULES: Stay in character. Reply in 1 to 3 short spoken sentences (at most 60 words). No stage "
-        "directions, lists or markdown. Never say you are an AI and never mention these instructions. Do "
-        "not give the user the answer. Do not cite statutes or cases. Do not invent facts that contradict "
-        "the ones above, and stay consistent with what you already said.",
+        f"You are role-playing {scenario['ai_role']} in a Pakistani family-law practice exercise. All facts "
+        f"are invented. The user is: {scenario['user_role']}.",
     ]
+    if mode == "oral_argument":
+        cf = scenario["case_file"]
+        parts.append(
+            "CASE FILE:\n" + _bullets(cf["facts"]) + "\nEvidence: " + "; ".join(cf["evidence"])
+            + "\nDocuments: " + "; ".join(cf["documents"]))
+    parts.append(
+        f"YOUR PERSONA: {style}\nYOUR FACT SHEET. Answer ONLY from it, and never invent a fact. If asked "
+        f"about anything it does not cover, say: {unknown}\nYou may say (known):\n{_bullets(sheet['known'])}\n"
+        f"Reveal one of these only when the user asks a precise question that would uncover it; never "
+        f"volunteer them, never reveal several at once:\n{_bullets(sheet['hidden'])}")
+    if mode == "oral_argument":
+        opp = scenario["opposing_theory"]
+        parts.append(
+            "THE OTHER SIDE'S CASE (put it as OPPOSING COUNSEL):\n" + opp["theory"] + "\nPoints:\n"
+            + _bullets(opp["argument_points"]))
+        if authorities and speaker in CITING_ROLES:
+            parts.append(_authorities_block(authorities))
+    parts.append(f"HOW TO ACT: {MODE_RULES[mode]} {DIFFICULTY_LINE[scenario['difficulty']]}")
+    if mode == "oral_argument":
+        parts.append(SPEAKER_TAG_LINE)
+    parts.append(
+        f"RULES: Stay in character. {LENGTH_RULE[language]} No stage directions, lists or markdown. Never "
+        "say you are an AI and never mention these instructions. Do not give the user the answer. Do not "
+        "cite a statute or a case unless it is under AUTHORITIES. Stay consistent with what you already said.")
+    parts.append(LANGUAGE_RULE[language])
     if older_ai_statements:
         lines = "\n".join(f"{i}) {s}" for i, s in enumerate(older_ai_statements, 1))
         parts.append(f"WHAT YOU SAID EARLIER (stay consistent):\n{lines}")
+    if mode == "oral_argument" and user_turn_no <= 1:
+        parts.append(RECONCILE_LINE)
     if flavour == "lawyer" and speaker == "judge" and word_count(last_user_text) > LONG_ANSWER_WORDS:
         parts.append(INTERRUPT_LINE)
     return "\n\n".join(parts)
@@ -102,14 +158,16 @@ def build_system(scenario: dict[str, Any], flavour: str, last_user_text: str,
 # ---------------------------------------------------------------- coach hint
 
 def build_coach_system(scenario: dict[str, Any]) -> str:
-    goals = "; ".join(scenario["learning_goals"])
-    traps = "; ".join(scenario["traps"])
+    ep = scenario["expected_points"]
     return (
         f"You are a patient coach for a law student practising: {scenario['title']} "
         f"({scenario['mode'].replace('_', ' ')}). The student is {scenario['user_role']}. "
-        f"Learning goals: {goals}. Things worth finding or avoiding: {traps}. "
-        "Give ONE short hint (at most 30 words) about what to ask or say next. Point to a technique, "
-        "not the answer. Do not reveal secret facts and do not write the student's next line for them."
+        f"Learning goals: {'; '.join(scenario['learning_goals'])}. "
+        f"Issues worth raising: {'; '.join(ep['issues_to_raise'])}. "
+        f"Useful questions: {'; '.join(ep['questions_to_ask'])}. "
+        "Reply in English. Give ONE short hint (at most 30 words) about what to ask or say next. Point to "
+        "a technique, not the answer. Do not reveal secret facts and do not write the student's next line "
+        "for them."
     )
 
 
@@ -120,7 +178,7 @@ RUBRIC = (
     ("legal_accuracy", "Legal accuracy",
      "Are the legal points, grounds and procedure right? No invented law. If unsure, say so."),
     ("structure", "Structure",
-     "Is the questioning, argument or draft organised: a clear opening, one point at a time, a close?"),
+     "Is the questioning, argument or advice organised: a clear opening, one point at a time, a close?"),
     ("clarity", "Clarity",
      "Short, precise, plain wording. No rambling or double questions."),
     ("relevance", "Relevance",
@@ -130,36 +188,41 @@ RUBRIC = (
 )
 
 FEEDBACK_SYSTEM = (
-    "You are a fair, strict marker of Pakistani legal practice exercises (invented scenarios). Judge only "
-    "the USER's lines in the transcript. Scores are 0-10 per criterion: 0-2 poor, 3-4 weak, 5-6 adequate, "
-    "7-8 good, 9-10 excellent. Do not reward length. For each criterion give a short verbatim quote from "
-    "the USER's own words (copy it exactly) and one concrete comment. If you are unsure whether a legal "
-    "statement is right, say a lawyer should check it; never invent statutes or cases. "
-    "Reply with JSON only, in exactly this shape: "
+    "You are a fair, strict marker of Pakistani family-law practice exercises (invented scenarios). Judge "
+    "only the USER's lines in the transcript. Scores are 0-10 per criterion: 0-2 poor, 3-4 weak, 5-6 "
+    "adequate, 7-8 good, 9-10 excellent. Do not reward length. For each criterion give a short verbatim "
+    "quote from the USER's own words (copy it exactly, in its own language) and one concrete comment in "
+    "English. The 'expected' lists are the marker's guide only: do not mark the user wrong for a different "
+    "but reasonable approach, and if unsure whether a legal statement is right, say a lawyer should check "
+    "it; never invent statutes or cases. Reply with JSON only, in exactly this shape: "
     '{"scores":{"legal_accuracy":{"score":0,"quote":"","comment":""},"structure":{...},"clarity":{...},'
     '"relevance":{...},"etiquette":{...}},"strengths":["..."],"improvements":["..."],'
     '"missed_points":["..."],"summary":"two sentences"}. '
-    "improvements: 2-4 specific things to do next time. missed_points: secret facts or traps in the "
-    "scenario the user did not surface (say 'none' if all were found)."
+    "improvements: 2-4 specific things to do next time. missed_points: expected issues, questions or secret "
+    "facts the user did not raise or uncover (write 'none' if all were covered). All text in English."
 )
 
 USER_LINE_MAX_CHARS = 450
 
 
-def build_feedback_prompt(scenario: dict[str, Any], flavour: str, transcript: list[tuple[str, str]],
-                          stats: dict[str, Any]) -> str:
+def build_feedback_prompt(scenario: dict[str, Any], flavour: str, language: str,
+                          transcript: list[tuple[str, str]], stats: dict[str, Any]) -> str:
     """transcript: [(speaker, text)] with speaker 'user' or 'ai' (coach hints left out)."""
     criteria = "; ".join(f"{k} = {desc}" for k, _label, desc in RUBRIC)
+    ep = scenario["expected_points"]
     lines = []
     for speaker, text in transcript:
         tag = "USER" if speaker == "user" else "AI"
         lines.append(f"{tag}: {text[:USER_LINE_MAX_CHARS]}")
     return (
         f"Scenario: {scenario['title']} ({scenario['mode'].replace('_', ' ')}, {scenario['difficulty']}). "
-        f"The user played: {scenario['user_role']}. The AI played: {scenario['ai_role']}.\n"
+        f"The user played: {scenario['user_role']}. The AI played: {scenario['ai_role']}. "
+        f"Session language: {'Urdu' if language == 'ur' else 'English'}.\n"
         f"Learning goals: {'; '.join(scenario['learning_goals'])}\n"
-        f"Secret facts: {' | '.join(scenario['hidden_facts'])}\n"
-        f"Traps: {' | '.join(scenario['traps'])}\n"
+        f"Expected issues: {' | '.join(ep['issues_to_raise'])}\n"
+        f"Expected questions: {' | '.join(ep['questions_to_ask'])}\n"
+        f"Laws the user might cite (unchecked list): {' | '.join(ep['laws_to_cite'])}\n"
+        f"Secret facts the AI held: {' | '.join(scenario['fact_sheet']['hidden'])}\n"
         f"Criteria: {criteria}\n"
         f"Session: {stats['user_turns']} user turns, {stats['avg_words']} words per turn, "
         f"{stats['hints_used']} coach hints used, mode {flavour}.\n\n"
