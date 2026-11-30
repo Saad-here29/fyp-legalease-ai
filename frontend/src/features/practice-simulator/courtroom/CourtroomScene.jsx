@@ -1,0 +1,120 @@
+import { Maximize2, Minimize2 } from "lucide-react";
+import { isUrdu } from "../meta";
+import { ClientAvatar, CounselAvatar, JudgeAvatar, ReaderAvatar, WitnessAvatar } from "./Avatars";
+import { buildSeats } from "./seats";
+import "../urdu.css";
+import "./courtroom.css";
+
+// The courtroom: the judge on a raised bench with the court reader beside it, the user's
+// counsel table (with their client) on the left, the other side's table on the right and the
+// witness box in the middle. Whoever speaks is lit with a sound wave, and what they say is
+// shown as a subtitle (right to left, in Nastaliq, when it is Urdu).
+//
+// `stage` says who is speaking now: { seat, label, text }. `thinkingSeat` is the seat that is
+// about to answer. Seats: judge, reader, userCounsel, userClient, opposing, opposingClient, witness.
+
+function Gavel({ strike }) {
+  return (
+    <svg key={strike} viewBox="0 0 60 28" className={`court-gavel ${strike ? "is-striking" : ""}`} aria-hidden="true">
+      <rect x="2" y="12" width="40" height="5" rx="2" fill="#c9a27a" />
+      <rect x="34" y="3" width="22" height="16" rx="3" fill="#e0bb90" stroke="#8a6446" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function Seat({ id, spec, stage, thinkingSeat, children }) {
+  if (spec.show === false) return null;
+  const active = stage?.seat === id;
+  const cls = [
+    "court-seat",
+    id === "judge" ? "is-judge" : "",
+    spec.small ? "is-small" : "",
+    spec.dim ? "is-dim" : "",
+    spec.empty ? "is-empty" : "",
+    active ? "is-active" : "",
+    thinkingSeat === id ? "is-thinking" : "",
+  ].join(" ");
+  return (
+    <div className={cls} data-seat={id} data-active={active ? "true" : "false"}>
+      <span className="court-think" aria-hidden="true"><i /><i /><i /></span>
+      <div className="court-figure">{children(active)}</div>
+      <span className="court-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      <div className="court-plate" title={spec.plate.filter(Boolean).join(" · ")}>
+        {spec.plate[0]}
+        {spec.plate[1] && <small>{spec.plate[1]}</small>}
+      </div>
+    </div>
+  );
+}
+
+export default function CourtroomScene({
+  scenario, hotseat, participants, stage, thinkingSeat, gavelKey, clock, fullscreen, onFullscreen, idleText, rootRef,
+}) {
+  const seats = buildSeats(scenario, hotseat, participants);
+  const female = scenario.ai_gender === "f";
+  const oppFemale = scenario.opposing_gender === "f";
+  const rtl = isUrdu(stage?.text);
+  const hearingLabel = scenario.mode === "client_interview" ? "Interview in chambers" : "Family court";
+
+  return (
+    <div ref={rootRef} className="court-scene" role="group" aria-label="The courtroom">
+      <span className="court-label">{hearingLabel}</span>
+      <div className="court-toolbar">
+        {clock && <span className={`court-chip ${clock.warn ? "is-warn" : ""}`}>{clock.label}: {clock.value}</span>}
+        <span className="court-chip">
+          <button type="button" onClick={onFullscreen} className="inline-flex items-center gap-1" aria-pressed={fullscreen}>
+            {fullscreen ? <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />}
+            {fullscreen ? "Exit full screen" : "Full screen"}
+          </button>
+        </span>
+      </div>
+
+      <div className="court-grid">
+        <div className="court-bench">
+          <Seat id="judge" spec={seats.judge} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <JudgeAvatar speaking={on} female={female} tone="b" />}
+          </Seat>
+          <Seat id="reader" spec={seats.reader} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <ReaderAvatar speaking={on} />}
+          </Seat>
+          <Gavel strike={gavelKey} />
+        </div>
+
+        <div className="court-table" aria-label="Your counsel table">
+          <Seat id="userCounsel" spec={seats.userCounsel} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <CounselAvatar speaking={on} side="ours" tone="a" label="Your counsel" />}
+          </Seat>
+          <Seat id="userClient" spec={seats.userClient} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <ClientAvatar speaking={on} tone="b" dupatta={scenario.ai_gender !== "m" || scenario.mode !== "client_interview"} />}
+          </Seat>
+        </div>
+
+        <div className="court-box" aria-label="Witness box">
+          <Seat id="witness" spec={seats.witness} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <WitnessAvatar speaking={on} female={female && scenario.mode === "cross_examination"} tone="c" />}
+          </Seat>
+        </div>
+
+        <div className="court-table" aria-label="Opposing counsel table">
+          <Seat id="opposing" spec={seats.opposing} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <CounselAvatar speaking={on} side="theirs" tone="c" female={oppFemale} label="Opposing counsel" />}
+          </Seat>
+          <Seat id="opposingClient" spec={seats.opposingClient} stage={stage} thinkingSeat={thinkingSeat}>
+            {(on) => <ClientAvatar speaking={on} tone="a" dupatta={false} label="Other side's client" />}
+          </Seat>
+        </div>
+      </div>
+
+      <div className="court-subtitle" aria-live="polite">
+        {stage?.text ? (
+          <>
+            <span className="court-who">{stage.label}</span>
+            <span className={rtl ? "ds-urdu" : ""} dir={rtl ? "rtl" : undefined} lang={rtl ? "ur" : undefined}>{stage.text}</span>
+          </>
+        ) : (
+          <span className="court-idle">{idleText}</span>
+        )}
+      </div>
+    </div>
+  );
+}
