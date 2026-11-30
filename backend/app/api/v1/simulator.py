@@ -1,0 +1,104 @@
+"""Practice Simulator router: /simulator/* (and /students/{id}/progress).
+
+FR-PS-01 scenario catalogue, FR-PS-02 dialogue, FR-PS-03 rubric feedback,
+FR-PS-04 progress. Lawyers and students only. The business rules are in
+app/simulator/service.py; sessions and turns live in the simulator's own
+SQLite database (app/simulator/db.py)."""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.middlewares.auth import CurrentUser
+from app.models.user import User
+from app.simulator.db import get_sim_db
+from app.simulator.service import SimulatorService
+
+router = APIRouter()
+students_router = APIRouter()
+
+
+def _sim_user(user: CurrentUser, request_db: Session = Depends(get_db)) -> User:
+    # The sign-in lookup left a main-database transaction open. Close it now: none may
+    # stay open across a model call (the Supabase pooler kills idle ones). The loaded
+    # user stays readable.
+    request_db.close()
+    return user
+
+
+SimUser = Annotated[User, Depends(_sim_user)]
+SimDb = Annotated[Session, Depends(get_sim_db)]
+
+
+class StartSessionRequest(BaseModel):
+    scenario_id: str = Field(min_length=1, max_length=80)
+
+
+class TurnRequest(BaseModel):
+    # Longer text is refused by the service with a friendly message; this only
+    # protects the server from a huge body.
+    text: str = Field(max_length=20_000)
+
+
+@router.get("/scenarios", summary="Scenario catalogue (FR-PS-01), filterable. Mock data: hidden facts never leave the server")
+def list_scenarios(
+    user: SimUser, sim_db: SimDb,
+    area: str | None = Query(None), mode: str | None = Query(None),
+    difficulty: str | None = Query(None), q: str | None = Query(None, max_length=100),
+):
+    return SimulatorService(sim_db, user).list_scenarios(area, mode, difficulty, q)
+
+
+@router.post("/sessions", status_code=status.HTTP_201_CREATED, summary="Start a practice session")
+def start_session(payload: StartSessionRequest, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).start_session(payload.scenario_id)
+
+
+@router.get("/sessions", summary="My recent sessions")
+def list_sessions(user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).list_sessions()
+
+
+@router.get("/sessions/{session_id}", summary="One session with its transcript (resume)")
+def get_session(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).get_session(str(session_id))
+
+
+@router.post("/sessions/{session_id}/turns", summary="Send your answer; get the AI's reply (FR-PS-02)")
+def send_turn(session_id: uuid.UUID, payload: TurnRequest, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).send_turn(str(session_id), payload.text)
+
+
+@router.post("/sessions/{session_id}/hint", summary="Coach hint (student mode only)")
+def coach_hint(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).hint(str(session_id))
+
+
+@router.post("/sessions/{session_id}/end", summary="End the session and get the feedback report (FR-PS-03)")
+def end_session(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).end_session(str(session_id))
+
+
+@router.get("/sessions/{session_id}/report", summary="The feedback report of an ended session")
+def session_report(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).report(str(session_id))
+
+
+@router.get("/progress", summary="My progress across sessions (FR-PS-04)")
+def my_progress(user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).progress(str(user.id))
+
+
+@router.get("/students/{student_id}/progress", summary="Progress of one student (yourself only)")
+def student_progress(student_id: uuid.UUID, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).progress(str(student_id))
+
+
+@students_router.get("/{student_id}/progress", summary="Progress at /students/{id}/progress, as FR-PS-04 words it")
+def student_progress_alias(student_id: uuid.UUID, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).progress(str(student_id))
+

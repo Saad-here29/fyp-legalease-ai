@@ -36,6 +36,10 @@ async def lifespan(_: FastAPI):
         logger.info("SQLite schema ensured via create_all")
 
 
+    # Practice Simulator: its own SQLite file, simulator tables only.
+    from app.simulator.db import init_db_once
+    init_db_once()
+
     # Legal NER model for Document Analysis (~13 s on CPU): load in a
     # background thread so startup isn't blocked; an analyze request that
     # arrives first waits on the loader's lock instead of failing.
@@ -210,6 +214,7 @@ from app.api.v1 import contracts as contracts_router
 from app.api.v1 import documents as documents_router
 from app.api.v1 import kb as kb_router
 from app.api.v1 import research as research_router
+from app.api.v1 import simulator as simulator_router
 
 app.include_router(
     auth_router.router,
@@ -245,4 +250,15 @@ app.include_router(
     contracts_router.router,
     prefix=f"{settings.API_V1_PREFIX}/contracts",
     tags=["contracts"],
+)
+app.include_router(
+    simulator_router.router,
+    prefix=f"{settings.API_V1_PREFIX}/simulator",
+    tags=["practice simulator"],
+)
+# FR-PS-04 words the progress URL as /students/{id}/progress.
+app.include_router(
+    simulator_router.students_router,
+    prefix=f"{settings.API_V1_PREFIX}/students",
+    tags=["practice simulator"],
 )
