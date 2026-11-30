@@ -32,7 +32,7 @@ from app.core.exceptions import AIServiceUnavailable, NotAuthorized, NotFound, V
 from app.core.logging import logger
 from app.models.enums import UserRole
 from app.models.user import User
-from app.simulator import catalogue, grounding, prompts, scoring
+from app.simulator import catalogue, grounding, hearing, prompts, scoring
 from app.simulator.errors import (
     FeedbackInvalid,
     SessionActive,
@@ -76,13 +76,16 @@ _SENTENCE_END = re.compile(r"(?<=[.!?\u06d4\u061f])\s+")      # also the Urdu fu
 _TERMINAL = re.compile(r"[.!?\u06d4\u061f][\"'\u201d)\]]*$")
 # A speaker tag at the start of a reply, or in the middle after the end of a sentence (or a line break).
 _TAG = re.compile(r"(?:^|(?<=[.!?\u06d4\u061f\"\u201d])\s*|(?<=\n)\s*)[*_\[]*\s*"
-                  r"(JUDGE|OPPOSING\s+COUNSEL|COUNSEL|جج|جسٹس|منصف|مخالف\s+وکیل|وکیل\s+مخالف|وکیل)"
+                  r"(JUDGE|OPPOSING\s+COUNSEL|OPPOSING\s+PARTY|COUNSEL|جج|جسٹس|منصف|فریق\s+مخالف|مخالف\s+فریق|مخالف\s+وکیل|وکیل\s+مخالف|وکیل)"
                   r"\s*[*_\]]*\s*[:\uff1a]\s*[*_\]]*\s*", re.I)
 _JUDGE_TAGS = ("JUDGE", "جج", "جسٹس", "منصف")
 
 
 def _persona_of(tag: str) -> str:
-    return "judge" if tag.upper() in _JUDGE_TAGS else "counsel"
+    t = re.sub(r"\s+", " ", tag.upper())
+    if t in _JUDGE_TAGS:
+        return "judge"
+    return "party" if ("PARTY" in t or "فریق" in t) else "counsel"
 
 
 def split_turns(text: str, default: str) -> list[tuple[str, str]]:
@@ -183,20 +186,60 @@ class SimulatorService:
         return max(0, int(sess.time_limit_seconds - elapsed))
 
     @staticmethod
-    def _turn_view(t: SimTurn) -> dict[str, Any]:
-        return {"idx": t.idx, "speaker": t.speaker, "persona": t.persona, "participant": t.participant,
-                "text": t.text, "created_at": _iso(t.created_at)}
+    def _turn_view(t: SimTurn, sess: SimSession | None = None) -> dict[str, Any]:
+        view = {"idx": t.idx, "speaker": t.speaker, "persona": t.persona, "participant": t.participant,
+                "text": t.text, "created_at": _iso(t.created_at), "character": t.character,
+                "name": None, "gender": None}
+        if sess is not None and sess.format == "hearing" and t.speaker == "ai":
+            view["name"], view["gender"] = SimulatorService._who(sess, t)
+        return view
+
+    @staticmethod
+    def _who(sess: SimSession, t: SimTurn) -> tuple[str | None, str | None]:
+        """(name on the plate, gender for the voice) of an AI line in a hearing."""
+        c = hearing.cast(hearing.get(sess.scenario_id), sess.side)
+        if t.persona == "judge":
+            return c["judge"]["name"], c["judge"]["gender"]
+        if t.persona == "reader":
+            return c["reader"]["name"], c["reader"]["gender"]
+        if t.persona == "counsel":
+            return c["opposing_counsel"]["name"], c["opposing_counsel"]["gender"]
+        if t.persona == "party":
+            return c["opposing_party"]["name"], c["opposing_party"]["gender"]
+        for w in c["witnesses"]:
+            if w["id"] == t.character:
+                return w["name"], w["gender"]
+        return None, None
+
+    def _scenario(self, sess: SimSession) -> dict[str, Any]:
+        """The scenario of a session: a catalogue scenario, or a hearing seen from the user's side."""
+        if sess.format == "hearing":
+            return hearing.as_scenario(hearing.get(sess.scenario_id), sess.side)
+        return catalogue.get(sess.scenario_id)
+
+    def _hearing_view(self, sess: SimSession) -> dict[str, Any]:
+        h = hearing.get(sess.scenario_id)
+        return {
+            "id": h["id"], "caption": h["caption"], "case_no": h["case_no"], "court": h["court"],
+            "side": sess.side, "stage": sess.stage, "strictness": sess.strictness, "witness_id": sess.witness_id,
+            "stages": [{"id": st, "label": hearing.STAGE_LABELS[st]} for st in hearing.STAGES],
+            "cast": hearing.cast(h, sess.side), "brief": hearing.brief(h, sess.side),
+        }
 
     def _session_view(self, sess: SimSession, turns: list[SimTurn]) -> dict[str, Any]:
-        scenario = catalogue.get(sess.scenario_id)
+        is_hearing = sess.format == "hearing"
+        scenario = None if is_hearing else catalogue.get(sess.scenario_id)
         return {
             "id": sess.id,
             "status": sess.status,
             "flavour": sess.flavour,
             "language": sess.language,
             "hotseat": sess.hotseat,
+            "format": sess.format,
+            "hearing": self._hearing_view(sess) if is_hearing else None,
             "participants": self._participants(scenario) if sess.hotseat else None,
-            "scenario": catalogue.public(scenario),
+            "scenario": (hearing.public_scenario(hearing.get(sess.scenario_id), sess.side, sess.language)
+                         if is_hearing else catalogue.public(scenario)),
             "started_at": _iso(sess.started_at),
             "ended_at": _iso(sess.ended_at),
             "time_limit_seconds": sess.time_limit_seconds,
@@ -205,7 +248,7 @@ class SimulatorService:
             "suggested_turns": SUGGESTED_TURNS,
             "hints_used": sess.hints_used,
             "hint_limit": HINT_LIMIT if sess.flavour == "student" else 0,
-            "turns": [self._turn_view(t) for t in turns],
+            "turns": [self._turn_view(t, sess) for t in turns],
         }
 
     @staticmethod
@@ -214,9 +257,10 @@ class SimulatorService:
                 {"id": "b", "label": "Lawyer B", "role": scenario["opposing_role"]}]
 
     def _add_turn(self, sess: SimSession, idx: int, speaker: str, text: str,
-                  persona: str | None = None, participant: str | None = None) -> SimTurn:
+                  persona: str | None = None, participant: str | None = None,
+                  character: str | None = None) -> SimTurn:
         t = SimTurn(session_id=sess.id, idx=idx, speaker=speaker, text=text, persona=persona,
-                    participant=participant)
+                    participant=participant, character=character)
         self.db.add(t)
         return t
 
@@ -345,6 +389,8 @@ class SimulatorService:
             raise SessionEnded(message="This session reached its turn limit.",
                                hint="End the session to get your feedback.")
         answer = self._clean_input(text)
+        if sess.format == "hearing":
+            return self._hearing_turn(sess, answer)
 
         scenario = catalogue.get(sess.scenario_id)
         turns = self._turns(sess.id)
@@ -389,6 +435,154 @@ class SimulatorService:
                 hint="Courtroom answers are short. Split it into two turns.")
         return answer
 
+    # ------------------------------------------------------------ courtroom hearings
+
+    def list_cases(self) -> dict[str, Any]:
+        """The "My cases" list. MOCK data today: see case_sources.py for what will replace it."""
+        from app.simulator import case_sources
+        return case_sources.list_cases(self.flavour)
+
+    def _script(self, sess: SimSession, lines: list[dict[str, str]], next_idx: int) -> list[SimTurn]:
+        """Save scripted lines (the reader, the opposing counsel's opening, the judge's calls): no model call."""
+        out = []
+        for n, ln in enumerate(lines):
+            out.append(self._add_turn(sess, next_idx + n, "ai", ln["text"], ln["persona"], character=ln.get("witness_id")))
+        return out
+
+    def start_hearing(self, hearing_id: str, side: str, stage: str = "called", witness_id: str | None = None,
+                      strictness: str | None = None, language: str = "en") -> dict[str, Any]:
+        language = self._check_language(language)
+        h = hearing.get(hearing_id)
+        if side not in hearing.SIDES:
+            raise ValidationFailed(message="Pick a side: a or b.", hint="Choose whom you act for.")
+        if stage not in hearing.START_STAGES:
+            raise ValidationFailed(message="The hearing cannot start at that stage.",
+                                   hint="Start at the beginning, at witnesses, or at final arguments.")
+        if strictness is not None and strictness not in hearing.STRICTNESS:
+            raise ValidationFailed(message="Strictness must be gentle, standard or strict.", hint="Choose the judge's style.")
+        if stage == "witnesses":
+            witness_id = witness_id or h["witnesses"][0]["id"]
+            hearing.witness_of(h, side, witness_id)
+        else:
+            witness_id = None
+        if stage == "called":
+            stage = "my_response"                       # the opening is scripted: the user answers next
+            lines = hearing.opening_script(h, side, language)
+        elif stage == "my_response":
+            lines = hearing.opening_script(h, side, language)
+        elif stage == "witnesses":
+            lines = hearing.witness_script(h, side, witness_id, language, with_case_call=True)
+        else:
+            lines = hearing.final_script(h, side, language, with_case_call=True)
+        sess = SimSession(
+            id=str(uuid.uuid4()), user_id=str(self.user.id), user_role=self.user.role.value, flavour=self.flavour,
+            language=language, hotseat=False, scenario_id=h["id"], scenario_title=h["title"], topic=h["topic"],
+            mode="hearing", difficulty=h["difficulty"], format="hearing", side=side, stage=stage, witness_id=witness_id,
+            strictness=strictness or ("strict" if self.flavour == "lawyer" else "gentle"),
+            time_limit_seconds=h["time_limit_minutes"] * 60 if self.flavour == "lawyer" else None,
+        )
+        self.db.add(sess)
+        self.db.flush()
+        self._script(sess, lines, 0)
+        self.db.commit()
+        return self._session_view(sess, self._turns(sess.id))
+
+    def _hearing_turn(self, sess: SimSession, answer: str) -> dict[str, Any]:
+        h = hearing.get(sess.scenario_id)
+        if sess.stage == "order":
+            raise SessionEnded(message="The judge has announced the order.", hint="End the session to get your feedback.")
+        turns = self._turns(sess.id)
+        window = settings.SIMULATOR_HISTORY_MESSAGES
+        language = sess.language
+        if sess.stage == "witnesses":
+            wid = sess.witness_id
+            wscen, wflavour = hearing.witness_scenario(h, sess.side, wid)
+            mine = [t for t in turns if t.character == wid and t.speaker in ("user", "ai")]
+            messages = self._chat_messages(mine, answer)
+            n_user = 1 + sum(1 for t in mine if t.speaker == "user")
+            system = prompts.build_system(wscen, wflavour, language, n_user, answer,
+                                          self._older_ai_statements(messages, window), None)
+            raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+            replies = [("witness", cap_reply(raw, language, "witness"))]
+            character = wid
+        else:
+            rest = [t for t in turns if t.character is None]           # the witnesses' own exchanges are kept apart
+            messages = self._chat_messages(rest, answer)
+            system = hearing.build_judge_system(
+                h, sess.side, sess.stage, sess.strictness or "standard", language, sess.user_turns + 1, answer,
+                self._older_ai_statements(messages, window), turns, grounding.authorities_for(self._scenario(sess), answer))
+            raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+            replies = [(who, cap_reply(body, language, who)) for who, body in split_turns(raw, "judge")]
+            character = None
+        replies = [(who, body) for who, body in replies if body]
+        if not replies:
+            raise SimulatorBusy(message="The reply came back empty.", hint="Send your answer again.")
+        next_idx = (turns[-1].idx + 1) if turns else 0
+        user_turn = self._add_turn(sess, next_idx, "user", answer, character=character)
+        ai_turns = [self._add_turn(sess, next_idx + 1 + n, "ai", body, who, character=character)
+                    for n, (who, body) in enumerate(replies)]
+        sess.user_turns += 1
+        self.db.commit()
+        return {
+            "user_turn": self._turn_view(user_turn, sess),
+            "ai_turn": self._turn_view(ai_turns[0], sess),
+            "ai_turns": [self._turn_view(t, sess) for t in ai_turns],
+            "user_turns": sess.user_turns,
+            "seconds_remaining": self._seconds_left(sess),
+        }
+
+    def advance_stage(self, session_id: str, stage: str, witness_id: str | None = None) -> dict[str, Any]:
+        """Move the hearing on: to a witness, to final arguments, or to the judge's order. Forward only
+        (a different witness may follow another). The order is the one stage that calls the model."""
+        sess = self._owned_session(session_id)
+        if sess.format != "hearing":
+            raise ValidationFailed(message="This session has no stages.", hint="Stages belong to courtroom hearings.")
+        if sess.status != "active":
+            raise SessionEnded()
+        if self._seconds_left(sess) == 0:
+            raise TimeLimitReached()
+        h = hearing.get(sess.scenario_id)
+        order = hearing.STAGES
+        if stage not in ("witnesses", "final_arguments", "order"):
+            raise ValidationFailed(message="The hearing can move to witnesses, final arguments or the order.",
+                                   hint="Use the stage buttons.")
+        if sess.stage == "order":
+            raise SessionEnded(message="The judge has already announced the order.", hint="End the session for feedback.")
+        same_witness = stage == "witnesses" and sess.stage == "witnesses" and witness_id == sess.witness_id
+        if order.index(stage) < order.index(sess.stage) or same_witness:
+            raise ValidationFailed(message="The hearing has already passed that stage.",
+                                   hint="Use the next stage, or pick a different witness.")
+        turns = self._turns(sess.id)
+        next_idx = (turns[-1].idx + 1) if turns else 0
+        if stage == "witnesses":
+            hearing.witness_of(h, sess.side, witness_id)
+            self._script(sess, hearing.witness_script(h, sess.side, witness_id, sess.language, with_case_call=False), next_idx)
+            sess.witness_id = witness_id
+        elif stage == "final_arguments":
+            self._script(sess, hearing.final_script(h, sess.side, sess.language, with_case_call=False), next_idx)
+        else:
+            self._announce_order(sess, h, turns, next_idx)
+        sess.stage = stage
+        self.db.commit()
+        fresh = [t for t in self._turns(sess.id) if t.idx >= next_idx]
+        return {"stage": sess.stage, "witness_id": sess.witness_id, "turns": [self._turn_view(t, sess) for t in fresh],
+                "seconds_remaining": self._seconds_left(sess)}
+
+    def _announce_order(self, sess: SimSession, h: dict[str, Any], turns: list[SimTurn], next_idx: int) -> None:
+        """The judge's order: one model call from the case and what was said. Nothing is saved if it fails."""
+        said = [t.text[:200] for t in turns if t.speaker == "user" and t.character is None][-4:]
+        evidence = hearing.evidence_heard(h, turns)
+        system = hearing.build_order_system(h, sess.side, sess.language)
+        if evidence:
+            system += "\n\n" + evidence
+        body = "Counsel's main submissions:\n" + ("\n".join(f"- {s}" for s in said) or "- (counsel made no submissions)")
+        raw = self._ask([{"role": "user", "content": f"{body}\n\nAnnounce your order."}], system,
+                        settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+        order = cap_reply(raw, sess.language, "judge", max_sentences=3, max_words=80)
+        if not order:
+            raise SimulatorBusy(message="The order came back empty.", hint="Press the button again.")
+        self._script(sess, [hearing.order_announcement(sess.language), {"persona": "judge", "text": order}], next_idx)
+
     # ------------------------------------------------------------ coach hint
 
     def hint(self, session_id: str) -> dict[str, Any]:
@@ -404,7 +598,7 @@ class SimulatorService:
         if sess.hints_used >= HINT_LIMIT:
             raise ValidationFailed(message=f"You have used all {HINT_LIMIT} hints for this session.",
                                    hint="Keep going on your own, or end the session for feedback.")
-        scenario = catalogue.get(sess.scenario_id)
+        scenario = self._scenario(sess)
         turns = self._turns(sess.id)
         recent = [t for t in turns if t.speaker in ("user", "ai")][-COACH_CONTEXT_MESSAGES:]
         context = "\n".join(
@@ -418,7 +612,7 @@ class SimulatorService:
         turn = self._add_turn(sess, next_idx, "coach", hint)
         sess.hints_used += 1
         self.db.commit()
-        return {"hint": self._turn_view(turn), "hints_used": sess.hints_used, "hint_limit": HINT_LIMIT}
+        return {"hint": self._turn_view(turn, sess), "hints_used": sess.hints_used, "hint_limit": HINT_LIMIT}
 
     # ------------------------------------------------------------ end + feedback
 
@@ -473,7 +667,7 @@ class SimulatorService:
         return int((ended - _aware(sess.started_at)).total_seconds())
 
     def _generate_feedback(self, sess: SimSession, turns: list[SimTurn]) -> None:
-        scenario = catalogue.get(sess.scenario_id)
+        scenario = self._scenario(sess)
         transcript = [(t.speaker, t.text) for t in turns if t.speaker in ("user", "ai")]
         user_texts = [t.text for t in turns if t.speaker == "user"]
         stats = scoring.session_stats(user_texts, sess.hints_used, self._duration(sess), sess.time_limit_seconds)
@@ -508,7 +702,7 @@ class SimulatorService:
 
     def _report_view(self, sess: SimSession, turns: list[SimTurn]) -> dict[str, Any]:
         view = self._session_view(sess, turns)
-        scenario = catalogue.get(sess.scenario_id)
+        scenario = self._scenario(sess)
         reports = None
         if sess.hotseat:
             done = (sess.feedback or {}).get("participants", {})
@@ -516,15 +710,16 @@ class SimulatorService:
         has_feedback = any(reports.values()) if sess.hotseat else sess.feedback is not None
         return {
             "session": {k: view[k] for k in ("id", "status", "flavour", "language", "hotseat", "started_at",
-                                              "ended_at", "user_turns", "hints_used", "time_limit_seconds")},
+                                              "ended_at", "user_turns", "hints_used", "time_limit_seconds", "format")},
             "scenario": view["scenario"],
+            "hearing": view["hearing"],
             "participants": view["participants"],
             "expected": catalogue.reveal(scenario),      # the marker's guide, shown only after the session
             "report": None if sess.hotseat else sess.feedback,
             "reports": reports,                          # two-lawyer mode: {"a": report, "b": report}
             "note": None if has_feedback else "No answers were given, so there is nothing to score.",
             "disclaimer": scoring.DISCLAIMER,
-            "transcript": [self._turn_view(t) for t in turns if t.speaker != "coach"],
+            "transcript": [self._turn_view(t, sess) for t in turns if t.speaker != "coach"],
         }
 
     # ------------------------------------------------------------ progress

@@ -39,6 +39,12 @@ class SimSession(SimBase):
     overall_score: Mapped[float | None] = mapped_column(Float, nullable=True)           # 0-100
     scores: Mapped[dict | None] = mapped_column(JSON, nullable=True)                    # {criterion: 0-10}
     feedback: Mapped[dict | None] = mapped_column(JSON, nullable=True)                  # the report
+    # Courtroom hearings (hearing.py): scenario_id is then the hearing id.
+    format: Mapped[str] = mapped_column(String(10), default="classic", nullable=False)      # classic | hearing
+    side: Mapped[str | None] = mapped_column(String(1), nullable=True)                      # the user's side: a | b
+    stage: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    strictness: Mapped[str | None] = mapped_column(String(10), nullable=True)               # gentle | standard | strict
+    witness_id: Mapped[str | None] = mapped_column(String(20), nullable=True)               # the witness in the box now
 
 
 class SimTurn(SimBase):
@@ -49,6 +55,7 @@ class SimTurn(SimBase):
     idx: Mapped[int] = mapped_column(Integer, nullable=False)
     speaker: Mapped[str] = mapped_column(String(10), nullable=False)        # user | ai | coach
     participant: Mapped[str | None] = mapped_column(String(1), nullable=True)   # hot-seat: "a" or "b"
-    persona: Mapped[str | None] = mapped_column(String(10), nullable=True)  # who the AI line is: judge | counsel | witness | client
+    persona: Mapped[str | None] = mapped_column(String(10), nullable=True)  # who the AI line is: judge | counsel | party | witness | client | reader
+    character: Mapped[str | None] = mapped_column(String(20), nullable=True)   # hearing: the witness a line belongs to
     text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

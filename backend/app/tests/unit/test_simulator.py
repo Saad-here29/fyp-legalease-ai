@@ -1188,3 +1188,203 @@ def test_tts_route_says_so_when_the_voice_service_is_down(api, monkeypatch, tmp_
                     headers=_hdr(u["student"]))
     assert r.status_code == 503 and r.json()["error"]["code"] == "tts_unavailable"
     assert "could not be reached" in r.json()["error"]["message"] and "browser" in r.json()["error"]["hint"]
+
+
+# ------------------------------------------------------------------ courtroom hearings (full rehearsal, not an interview)
+
+from app.simulator import case_sources, hearing  # noqa: E402
+
+HEARING = "custody_hamza"
+
+
+def _start_hearing(client, user, **kw):
+    body = {"hearing_id": HEARING, "side": "a", "stage": "called", "language": "en", **kw}
+    r = client.post("/api/v1/simulator/hearings/sessions", json=body, headers=_hdr(user))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _all_hidden_of_the_other_side(h, side):
+    out = [f["text"] for f in h["parties"][hearing.other(side)]["facts"] if f["visibility"] == "hidden"]
+    for w in h["witnesses"]:
+        out += [f["text"] for f in w["facts"] if f["visibility"] == "hidden"]
+    return out
+
+
+def test_three_hearings_with_two_sides_each_and_a_demo_path_without_interviews():
+    hs = hearing.all_hearings()
+    assert len(hs) == 3 and {h["topic"] for h in hs} >= {"custody_guardianship", "khula_dissolution", "maintenance"}
+    for h in hs:
+        for side in hearing.SIDES:
+            assert h["counsel"][side]["opening"]["en"] and h["counsel"][side]["opening"]["ur"]
+            assert hearing.brief(h, side)["account"] and hearing.brief(h, side)["goals"]
+        assert any(w["for"] == "a" for w in h["witnesses"]) and any(w["for"] == "b" for w in h["witnesses"])
+    demo = hearing.demo_scenarios()
+    assert [d["id"] for d in demo] == ["hearing-aunt", "hearing-custody", "hearing-khula"]
+    assert {(d["hearing"], d["stage"]) for d in demo} == {("custody_hamza", "witnesses"), ("custody_hamza", "called"), ("khula_ayesha", "called")}
+    assert all(not hearing.is_hearing(s["id"]) for s in catalogue.all_scenarios())
+
+
+def test_my_cases_is_marked_mock_and_names_the_places_real_data_will_plug_in(api):
+    client, u = api
+    r = client.get("/api/v1/simulator/cases", headers=_hdr(u["student"]))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["mock"] is True and "MOCK" in body["notice"] and len(body["items"]) == 3
+    assert [p["from"] for p in body["plugins"]] == ["Case Management", "Document Analysis", "the knowledge base"]
+    assert all(p["status"] == "not connected" for p in body["plugins"])
+    for c in body["items"]:
+        assert c["next_hearing_days"] > 0 and len(c["parties"]) == 2 and c["case_no"] and c["witnesses"]
+    assert client.get("/api/v1/simulator/cases").status_code == 401
+    assert case_sources.list_cases("lawyer")["default_strictness"] == "strict"
+
+
+def test_starting_a_hearing_is_scripted_with_no_model_call_and_shows_only_what_the_advocate_knows(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["student"])
+    assert len(fake_ai.chat_calls) == 0 and s["format"] == "hearing" and s["hearing"]["stage"] == "my_response"
+    assert [t["persona"] for t in s["turns"]] == ["reader", "judge", "counsel", "judge"]
+    assert s["turns"][2]["name"] == "Mr Tahir Mahmood" and s["turns"][2]["gender"] == "m" and s["turns"][1]["gender"] == "f"
+    assert s["turns"][2]["text"] == hearing.get(HEARING)["counsel"]["b"]["opening"]["en"]
+    cast = s["hearing"]["cast"]
+    assert cast["my_client"]["name"] == "Mehwish" and cast["opposing_party"]["name"] == "Kamran"
+    assert [w["id"] for w in cast["witnesses"]] == ["aunt", "teacher", "party"]
+    brief = s["hearing"]["brief"]
+    assert brief["account"] and brief["documents"] and brief["goals"] and brief["their_claim"]
+    blob = str(s)
+    assert not any(t in blob for t in _all_hidden_of_the_other_side(hearing.get(HEARING), "a"))   # no hidden fact leaves the server
+
+
+def test_acting_for_the_other_side_swaps_the_cast(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["lawyer"], side="b", language="ur")
+    assert s["hearing"]["cast"]["my_client"]["name"] == "Kamran" and s["hearing"]["cast"]["opposing_counsel"]["name"] == "Ms Sana Iqbal"
+    assert s["turns"][2]["text"] == hearing.get(HEARING)["counsel"]["a"]["opening"]["ur"]
+    assert s["turns"][2]["persona"] == "counsel" and s["hearing"]["strictness"] == "strict"          # a lawyer: strict by default
+    assert s["time_limit_seconds"] == 20 * 60
+
+
+def test_starting_directly_at_a_witness_calls_the_witness_and_cross_examines_the_other_sides(api):
+    client, u = api
+    s = _start_hearing(client, u["student"], stage="witnesses", witness_id="aunt")
+    assert [t["persona"] for t in s["turns"]] == ["reader", "judge", "witness", "judge"]
+    assert s["hearing"]["stage"] == "witnesses" and s["hearing"]["witness_id"] == "aunt"
+    assert "cross-examine" in s["turns"][3]["text"] and s["turns"][2]["name"] == "Shaheen Bibi" and s["turns"][2]["character"] == "aunt"
+    mine = _start_hearing(client, u["student"], stage="witnesses", witness_id="teacher")
+    assert "examine your witness" in mine["turns"][3]["text"]
+    bad = client.post("/api/v1/simulator/hearings/sessions", json={"hearing_id": HEARING, "side": "a", "stage": "witnesses",
+                                                                      "witness_id": "nobody"}, headers=_hdr(u["student"]))
+    assert bad.status_code == 404
+    assert client.post("/api/v1/simulator/hearings/sessions", json={"hearing_id": HEARING, "side": "c"}, headers=_hdr(u["student"])).status_code == 422
+    assert client.post("/api/v1/simulator/hearings/sessions", json={"hearing_id": "zzz", "side": "a"}, headers=_hdr(u["student"])).status_code == 404
+
+
+def test_the_judge_turn_has_the_cast_the_case_and_only_the_facts_the_question_touches(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["lawyer"])
+    fake_ai.chat_replies.append("JUDGE: How often does the father travel? OPPOSING PARTY: About three weeks a month, My Lady.")
+    r = _say(client, u["lawyer"], s["id"], "Your Honour, how many days a month is Kamran away from home on his travel?")
+    assert r.status_code == 200, r.text
+    system = fake_ai.chat_calls[0]["system"]
+    assert "Judge Nazia Hameed" in system and "Tahir Mahmood" in system and "OPPOSING PARTY (Kamran" in system
+    assert "He is Hamza's father and applies for custody." in system                            # public
+    assert "travels for work about three weeks every month" in system                            # asked about: shown
+    assert "school fees only twice" not in system and "plot" not in system                       # not asked about, other people's facts
+    assert "impatient and strict" in system and "OPPOSING COUNSEL:" in system
+    assert [(t["persona"], t["name"]) for t in r.json()["ai_turns"]] == [("judge", "Judge Nazia Hameed"), ("party", "Kamran")]
+    assert "Kamran" in [t["name"] for t in r.json()["ai_turns"]]
+
+
+def test_strictness_changes_the_judge_and_a_reconciliation_nudge_comes_first(api, fake_ai):
+    client, u = api
+    gentle = _start_hearing(client, u["student"], strictness="gentle")
+    _say(client, u["student"], gentle["id"], "We would like to try to reconcile.")
+    strict = _start_hearing(client, u["student"], strictness="strict")
+    _say(client, u["student"], strict["id"], "We would like to try to reconcile.")
+    g, st = fake_ai.chat_calls[0]["system"], fake_ai.chat_calls[1]["system"]
+    assert "patient and encouraging" in g and "impatient and strict" in st
+    assert prompts.RECONCILE_LINE in g and prompts.RECONCILE_LINE in st
+
+
+def test_a_witness_turn_uses_that_witnesss_facts_and_only_their_own_exchange(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["student"], stage="witnesses", witness_id="aunt")
+    fake_ai.chat_replies += ["I visited twice last year.", "About eight months ago."]
+    r = _say(client, u["student"], s["id"], "How many times did you visit Hamza last year?")
+    assert r.status_code == 200
+    system = fake_ai.chat_calls[0]["system"]
+    assert "Shaheen Bibi" in system and "visited only twice" in system and "plot" not in system
+    assert "Judge Nazia Hameed" not in system and "Tahir Mahmood" not in system
+    assert [t["persona"] for t in r.json()["ai_turns"]] == ["witness"] and r.json()["ai_turns"][0]["character"] == "aunt"
+    _say(client, u["student"], s["id"], "When was your last visit?")
+    history = fake_ai.chat_calls[1]["history"]
+    assert [m["role"] for m in history] == ["assistant", "user", "assistant", "user"]
+    assert not any("cross-examine" in m["content"] for m in history)                           # the judge's calls stay out of it
+
+
+def test_the_stages_move_forward_only_and_the_order_is_one_model_call(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["student"])
+    sid, hdr = s["id"], _hdr(u["student"])
+
+    def stage(**b):
+        return client.post(f"/api/v1/simulator/sessions/{sid}/stage", json=b, headers=hdr)
+
+    w = stage(stage="witnesses", witness_id="aunt")
+    assert w.status_code == 200 and [t["persona"] for t in w.json()["turns"]] == ["judge", "witness", "judge"] and not fake_ai.chat_calls
+    assert stage(stage="witnesses", witness_id="aunt").status_code == 422                       # the same witness again
+    assert stage(stage="witnesses", witness_id="teacher").status_code == 200                    # a different witness
+    assert stage(stage="witnesses", witness_id="nobody").status_code == 404
+    f = stage(stage="final_arguments")
+    assert f.status_code == 200 and f.json()["stage"] == "final_arguments" and not fake_ai.chat_calls
+    assert stage(stage="witnesses", witness_id="aunt").status_code == 422                       # cannot go back
+    _say(client, u["student"], sid, "The welfare of the child is best served where he is settled.")
+    fake_ai.chat_replies.append("JUDGE: The child shall remain with the mother. The father shall have contact every second weekend. "
+                                "The reason is his settled schooling. A fourth sentence that must be cut.")
+    o = stage(stage="order")
+    assert o.status_code == 200, o.text
+    assert len(fake_ai.chat_calls) == 2 and "Announce the court's order" in fake_ai.chat_calls[1]["system"] and "EVIDENCE HEARD" not in fake_ai.chat_calls[1]["system"]
+    assert "settled" in fake_ai.chat_calls[1]["history"][0]["content"]
+    turns = o.json()["turns"]
+    assert [t["persona"] for t in turns] == ["reader", "judge"] and turns[1]["text"].count(".") <= 3 and "fourth" not in turns[1]["text"]
+    assert _say(client, u["student"], sid, "One more thing.").status_code == 409                # the hearing is over
+    assert stage(stage="final_arguments").status_code == 409
+
+
+def test_a_failed_order_saves_nothing_and_can_be_asked_again(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["student"])
+    fake_ai.chat_replies.append(RateLimitedError("rate"))
+    url = f"/api/v1/simulator/sessions/{s['id']}/stage"
+    assert client.post(url, json={"stage": "order"}, headers=_hdr(u["student"])).status_code == 503
+    assert len(client.get(f"/api/v1/simulator/sessions/{s['id']}", headers=_hdr(u["student"])).json()["turns"]) == 4
+    fake_ai.chat_replies.append("JUDGE: The application is dismissed for now. Both sides shall attend mediation.")
+    assert client.post(url, json={"stage": "order"}, headers=_hdr(u["student"])).status_code == 200
+
+
+def test_a_hearing_session_ends_with_feedback_that_marks_the_users_side(api, fake_ai):
+    client, u = api
+    s = _start_hearing(client, u["student"])
+    _say(client, u["student"], s["id"], "My Lady, the child is settled with his mother and doing well at school.")
+    r = client.post(f"/api/v1/simulator/sessions/{s['id']}/end", headers=_hdr(u["student"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["session"]["format"] == "hearing" and body["hearing"]["side"] == "a" and body["report"]["overall"] > 0
+    assert body["expected"]["expected_points"]["issues_to_raise"][0].startswith("The welfare of the minor is the test")
+    prompt = fake_ai.json_calls[0]["prompt"]
+    assert "Counsel for the mother (Mehwish)" in prompt and "Secret facts the AI held" in prompt
+    assert "school fees only twice" in prompt                                                    # the marker sees what was hidden
+
+
+def test_the_party_tag_makes_the_opposing_party_speak_in_english_and_urdu():
+    assert split_turns("JUDGE: Mr Kamran, where were you? OPPOSING PARTY: I was away.", "judge") == [
+        ("judge", "Mr Kamran, where were you?"), ("party", "I was away.")]
+    assert split_turns("جج: کامران صاحب، آپ کہاں تھے؟ فریق مخالف: میں سفر پر تھا۔", "judge") == [
+        ("judge", "کامران صاحب، آپ کہاں تھے؟"), ("party", "میں سفر پر تھا۔")]
+
+
+def test_hidden_facts_belong_only_to_the_opposing_party_and_witnesses_in_what_the_user_sees():
+    for h in hearing.all_hearings():
+        for side in hearing.SIDES:
+            shown = str(hearing.brief(h, side)) + str(hearing.public_scenario(h, side)) + str(hearing.cast(h, side))
+            assert not any(t in shown for t in _all_hidden_of_the_other_side(h, side)), (h["id"], side)

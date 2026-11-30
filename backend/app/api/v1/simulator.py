@@ -42,6 +42,20 @@ class StartSessionRequest(BaseModel):
     hotseat: bool = False          # two real lawyers at one laptop (hearing scenarios only)
 
 
+class StartHearingRequest(BaseModel):
+    hearing_id: str = Field(min_length=1, max_length=80)
+    side: Literal["a", "b"]
+    stage: Literal["called", "my_response", "witnesses", "final_arguments"] = "called"
+    witness_id: str | None = Field(None, max_length=20)
+    strictness: Literal["gentle", "standard", "strict"] | None = None
+    language: Literal["en", "ur"] = "en"
+
+
+class StageRequest(BaseModel):
+    stage: Literal["witnesses", "final_arguments", "order"]
+    witness_id: str | None = Field(None, max_length=20)
+
+
 class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     language: Literal["en", "ur"] = "en"
@@ -67,6 +81,23 @@ def list_scenarios(
     difficulty: str | None = Query(None), q: str | None = Query(None, max_length=100),
 ):
     return SimulatorService(sim_db, user).list_scenarios(topic, mode, difficulty, q)
+
+
+@router.get("/cases", summary="My cases: MOCK cases to prepare a hearing for (real sources are plugged in later)")
+def my_cases(user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).list_cases()
+
+
+@router.post("/hearings/sessions", status_code=status.HTTP_201_CREATED,
+             summary="Start a courtroom hearing: pick the case, your side, the stage, the judge's strictness")
+def start_hearing(payload: StartHearingRequest, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).start_hearing(
+        payload.hearing_id, payload.side, payload.stage, payload.witness_id, payload.strictness, payload.language)
+
+
+@router.post("/sessions/{session_id}/stage", summary="Move a hearing on: a witness, final arguments, or the judge's order")
+def advance_stage(session_id: uuid.UUID, payload: StageRequest, user: SimUser, sim_db: SimDb):
+    return SimulatorService(sim_db, user).advance_stage(str(session_id), payload.stage, payload.witness_id)
 
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED, summary="Start a practice session")

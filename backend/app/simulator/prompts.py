@@ -21,6 +21,9 @@ MODE_RULES = {
         "The advocate is cross-examining you as a witness. Answer only what is asked, from your own "
         "knowledge."
     ),
+    "examination_in_chief": (
+        "The advocate who called you is questioning you. Answer fully but briefly, from your own knowledge only."
+    ),
     "oral_argument": (
         "You are the family court judge hearing the advocate. You also speak for the OTHER side's "
         "counsel when you put one of their points. Ask for the legal ground behind claims and test the "
@@ -69,7 +72,8 @@ LANGUAGE_RULE = {
     "en": "LANGUAGE: reply in English.",
     "ur": (
         "LANGUAGE: reply in simple spoken Pakistani Urdu, written in Urdu script (never Roman Urdu). "
-        "Use 1 or 2 short sentences, at most 35 words. Keep terms such as FIR, affidavit, court, notice "
+        "The user may write Urdu in Roman letters (for example 'mehr', 'nafaqa'): understand it, and always answer in "
+        "Urdu script. Use 1 or 2 short sentences, at most 35 words. Keep terms such as FIR, affidavit, court, notice "
         "and nikahnama in English letters, as people say them. Keep any JUDGE: or OPPOSING COUNSEL: tag in "
         "English."
     ),
