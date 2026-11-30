@@ -328,7 +328,96 @@ smoothness; a real microphone and a real voice were not available (see Voice), s
 to exist and be enabled; the hot-seat feedback was exercised with canned feedback, never with the real model; the
 scene was not looked at on a real projector.
 
-## Demo script (5 minutes, three scenarios)
+## Courtroom hearings (the main path)
+
+Every demo scenario is now a **full courtroom rehearsal**, not an interview. The user is the advocate and already has
+the facts. Code: `app/simulator/hearing.py`, data in `app/simulator/data/hearings.json` (three invented cases, each
+with two sides). The older interview and drill scenarios still exist but are collapsed under "Earlier drills and
+interviews" and are not part of the demo path.
+
+- **Cast.** Judge and court reader on the bench; my counsel table with **my client** (silent); the opposing counsel's
+  table with the **opposing party**; the **witness box**. The AI plays judge, opposing counsel, opposing party and
+  witnesses, each with its own persona, name plate, avatar gender and server voice. The court reader is scripted.
+  If the user acts for the other party the sides swap (side a / side b).
+- **Hidden facts exist only for witnesses and the opposing party.** The user's own client has none: the user knows
+  the whole account (it is the **case brief**: what my client told me, the documents, my goals). The server shows the
+  model only the public facts plus at most two hidden facts that the user's last question touches (`facts.py`).
+- **Stages** (`StageBar`): case called, opposing side opens, my response, witnesses, final arguments, judge's order.
+  *Called* and *opposing opens* are scripted (reader, the opposing counsel's opening from the data file, the judge's
+  invitation) and cost no model call. Witness examination is cross-examination for the other side's witnesses and
+  examination-in-chief for my own. The judge's order is one model call, at most 3 sentences. Moving on is forward only.
+- **Judge strictness** (setup): gentle, standard, strict (default: gentle for students, strict for lawyers).
+- **My cases** (Practice home): three **mock** cases with an invented "Hearing in N days" and *Prepare for hearing*
+  (setup: side, start stage and witness, strictness, language, voice input), then the case brief and *Begin the hearing*
+  (that click also lets the browser play sound). `case_sources.py` marks where real data will plug in: cases from Case
+  Management, documents from Document Analysis, laws and judgments from the knowledge base (the judge prompt already has
+  an empty AUTHORITIES slot). The screen says "Mock data" and lists these three places as "not connected".
+- **API.** `GET /simulator/cases`, `POST /simulator/hearings/sessions`, `POST /simulator/sessions/{id}/stage`; turns,
+  hint, end and report are the same routes as before. New columns on `sim_sessions` (format, side, stage, strictness,
+  witness_id) and `sim_turns` (character) are added in place by `_add_missing_columns`.
+
+## Server voices (edge-tts)
+
+`POST /simulator/tts` (`app/simulator/tts.py`) turns a line into an mp3 with **edge-tts 7.4.2**, which uses Microsoft's
+online read-aloud voices (the server needs the internet; the text of the line, invented courtroom dialogue, is sent to
+that service). Audio is cached on disk by voice and text. Voices were read from `edge_tts.list_voices()` on 2026-11-30:
+English has a different voice per role and gender (judge Sonia/Ryan, reader Neerja/Prabhat, counsel Libby/Thomas,
+witness Jenny/Guy, opposing party Aria/Andrew, client Ava/Brian). **Urdu has only four voices** (ur-PK Uzma and Asad,
+ur-IN Gul and Salman), so Urdu roles are also told apart by pitch and speed, which is a weaker difference.
+The service drops some requests at random, mostly Urdu (three failures in one run, a 24.5 s retry, and again while making
+test clips): the server tries up to 3 times. The screen plays lines one after another, lights the speaking seat for the
+length of the audio, and if the server voice fails it says so on screen and falls back to the browser's voice (or text).
+Saved samples of every voice: `docs/demo_audio/` (made by `scripts/simulator/tts_samples.py`).
+
+## Hold-to-talk (both speech paths)
+
+Hold the button or Space, speak, let go. Interim words show while talking. On release the recogniser is aborted after
+450 ms and the words go to the editable box (the old build waited for the browser's own end of speech, which took about a
+minute). A **Done speaking** button, a 1.5 s silence stop after words (8 s with none) and a hard 30 s cap apply to the
+browser path; the server path also stops at 30 s. Two paths, switched in the setup screen or the session header:
+**Browser microphone** (Chrome ur-PK / en-US, the fallback) and **Server (Whisper)**.
+
+## Urdu quality
+
+- `glossary_ur.py`: 157 family-law terms (Urdu spelling, common misspellings, Roman Urdu forms, English). One list, three
+  uses: the Whisper `prompt` (14 terms), `correct()` (rapidfuzz, threshold 88, never touches words under 3 letters, returns
+  what it changed, shown on screen), and a LEGAL TERMS line in the judge and counsel prompts of Urdu sessions.
+- **Roman Urdu** ("meri muwakkila khula chahti hai") is accepted; the prompt tells the model to understand it and answer in
+  Urdu script (tried live once, below).
+- `POST /simulator/transcribe` (`stt.py`): Whisper large-v3 on Groq, `language=ur`. **Groq's limits, as its pages say
+  (read 2026-11-30; the pages disagree with each other, so treat them as indicative):** file size 25 MB free / 100 MB
+  developer (the playground says 19.5 MB); formats flac, mp3, mp4, mpeg, mpga, m4a, ogg, opus, wav, webm; whisper-large-v3 on
+  the free tier 20 requests a minute, 2,000 a day, 7,200 audio seconds an hour, 28,800 a day. Groq's page does not state a
+  prompt-length cap (OpenAI documents 224 tokens), so the prompt is kept short. The server refuses files over 5 MB.
+- `scripts/simulator/record_wer_set.html` records your 30 sentences (your voice plus Chrome's recognition at the same time);
+  `scripts/simulator/wer.py FOLDER` prints word error rate for Chrome raw, Chrome + glossary fix, Whisper without the
+  prompt, Whisper with it, and with the fix. **No real result exists yet: it needs your recordings.**
+
+## Measured in this round (2026-11-30)
+
+- Tests: 117 passing in `test_simulator.py` (a fake model; edge-tts and Whisper are mocked).
+- Real browser (Chrome headless, canned model): My cases, setup, case brief, full cast, stage bar, witness and order flow;
+  server audio played in order with the right seat lit (reader 7.3 s, judge 8.5 s of audio); hold-to-talk words in the box
+  587 ms after release with a fake recogniser that never ends by itself; Done speaking 659 ms; 1.5 s silence stop (2.1 s
+  counting the 450 ms settle); 30.6 s cap; the Whisper path with Chrome's fake microphone device (a beep) and a canned
+  transcript, 30.2 s cap; the server-voice-down message. Screenshots 18-25 in `docs/demo_screenshots/`.
+- Real model, `scripts/simulator/live_hearing.py`: English witness turns 470 and 495 tokens; a judge turn with opposing
+  counsel and party 1,134; the judge's order 714; Urdu judge turns 1,400 and 1,416 (one with Roman Urdu input, answered in
+  Urdu script). First run 5,629 tokens, plus about 2,700 for two debugging runs.
+- **Found by the live run and fixed:** one judge turn glued sentences together with no space ("care.The father") and had
+  the other side say the user's own facts. Fixes: a general run-on splitter in `cap_reply`, and a clearer "user's own side"
+  block in the judge prompt. A second live run of the same situation gave one clean speaker (one run is not proof).
+- Real Whisper on 2 clips of **synthetic** (edge-tts) Urdu speech through `wer.py`: mean WER 0.20 for all three Whisper
+  variants. Two synthetic clips only show that the script works; they are not a result.
+
+## NOT tested (could not be, here)
+
+A real microphone; how the voices *sound* (only that files were made and played in a headless browser; sizes are in
+`docs/demo_audio/`); the audible gavel; real Chrome ur-PK recognition quality; real Whisper on a human voice; the word error
+rate of either path (needs your recordings); the Urdu quality of the judge's replies (not reviewed by a native speaker or a
+lawyer); the khula and maintenance cases with the real model (only the custody case was run live).
+
+## Older demo script (the first prototype's interview path; DEMO_CHEATSHEET.md has the current one)
 
 The earlier plan had a bail argument; bail is criminal law, so with the family-law scope it was replaced by a
 family-court hearing. Sign in as the **student**, Chrome or Edge, English.

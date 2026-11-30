@@ -24,3 +24,13 @@ Taken with headless Chrome, 1366 x 768 unless the name says otherwise. **01 to 1
 | 15_real_model_witness_1366x768 | the real model: the witness answering |
 | 16_urdu_full_stop_zoom | the end of an Urdu line: the full stop U+06D4 as Noto Nastaliq draws it |
 | 17_client_interview_chambers_urdu_1366x768 | the chambers interview in Urdu |
+| 18_my_cases_1366x768 | My cases: three mock cases, "Hearing in N days", Prepare for hearing |
+| 19_setup_dialog | the setup: side, start stage and witness, strictness, language, voice input |
+| 20_case_brief | the case brief: what my client told me, documents, goals, who is in the room |
+| 21_hearing_witness_box_1366x768 | the aunt in the witness box, stage bar under the scene |
+| 22_hearing_final_arguments_1366x768 | final arguments (canned AI) |
+| 23_hearing_order_1366x768 | the judge's order, hearing over (canned AI) |
+| 24_hearing_report | the feedback report of a hearing (canned feedback) |
+| 25_hearing_khula_1366x768 | the khula hearing: all seats filled |
+
+Screens 18-25 use the canned AI (no model) and the real server voices; what the AI says there proves nothing about the model.
