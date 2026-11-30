@@ -48,8 +48,10 @@ COACH_CONTEXT_CHARS = 300
 COACH_MAX_TOKENS = 220
 TURN_TEMPERATURE = 0.7
 SUGGESTED_TURNS = 10
-# (max sentences, max words) of one AI turn, by language.
-REPLY_LIMITS = {"en": (3, 70), "ur": (2, 40)}
+# (max sentences, max words) of one AI turn, by language and by who speaks. The judge and the
+# other side's counsel are held to 2 short sentences. A reply is only ever cut at a sentence end.
+REPLY_LIMITS = {("en", "talker"): (3, 70), ("ur", "talker"): (2, 40),
+                ("en", "bench"): (2, 45), ("ur", "bench"): (2, 40)}
 
 
 def _aware(dt: datetime | None) -> datetime | None:
@@ -67,46 +69,74 @@ def _iso(dt: datetime | None) -> str | None:
 
 _STAGE = re.compile(r"\*[^*\n]{1,80}\*")
 _LABEL = re.compile(r"^\s*(?:[A-Z][\w.'-]*\s){0,3}[A-Z][\w.'-]*:\s+")
-_SENTENCE_END = re.compile(r"(?<=[.!?۔؟])\s+")      # also the Urdu full stop and question mark
-_TAG = re.compile(r"^\s*[*_\[]*\s*(JUDGE|OPPOSING\s+COUNSEL|COUNSEL)\s*[*_\]]*\s*[:：-]?\s*[*_\]]*\s*", re.I)
+_SENTENCE_END = re.compile(r"(?<=[.!?\u06d4\u061f])\s+")      # also the Urdu full stop and question mark
+_TERMINAL = re.compile(r"[.!?\u06d4\u061f][\"'\u201d)\]]*$")
+# A speaker tag at the start of a reply, or in the middle after the end of a sentence (or a line break).
+_TAG = re.compile(r"(?:^|(?<=[.!?\u06d4\u061f\"\u201d])\s*|(?<=\n)\s*)[*_\[]*\s*"
+                  r"(JUDGE|OPPOSING\s+COUNSEL|COUNSEL)\s*[*_\]]*\s*[:\uff1a]\s*[*_\]]*\s*", re.I)
+
+
+def _persona_of(tag: str) -> str:
+    return "judge" if tag.upper().startswith("JUDGE") else "counsel"
+
+
+def split_turns(text: str, default: str) -> list[tuple[str, str]]:
+    """The reply as [(persona, text)], one entry per speaker. In oral argument the model starts with
+    JUDGE: or OPPOSING COUNSEL:. If a second tag appears inside the reply, the reply is split there:
+    a bubble never holds two speakers. Text before the first tag belongs to `default`; neighbouring
+    pieces by the same speaker are joined; empty pieces are dropped."""
+    text = text or ""
+    pieces: list[tuple[str, str]] = []
+    pos, persona = 0, default
+    for m in _TAG.finditer(text):
+        pieces.append((persona, text[pos:m.start()]))
+        persona, pos = _persona_of(m.group(1)), m.end()
+    pieces.append((persona, text[pos:]))
+    out: list[tuple[str, str]] = []
+    for who, chunk in pieces:
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        if out and out[-1][0] == who:
+            out[-1] = (who, f"{out[-1][1]} {chunk}")
+        else:
+            out.append((who, chunk))
+    return out
 
 
 def split_speaker(text: str, default: str) -> tuple[str, str]:
-    """(persona, text). In oral argument the model starts with JUDGE: or
-    OPPOSING COUNSEL:; the tag is removed and becomes the turn's persona."""
-    m = _TAG.match(text or "")
-    if not m:
-        return default, text or ""
-    persona = "judge" if m.group(1).upper() == "JUDGE" else "counsel"
-    return persona, text[m.end():]
+    """(persona, text) of the FIRST speaker only. Kept for callers that expect one speaker."""
+    turns = split_turns(text, default)
+    return turns[0] if turns else (default, "")
 
 
-def cap_reply(text: str, language: str = "en", max_words: int | None = None,
-              max_sentences: int | None = None) -> str:
-    """Keep the AI's turn short and spoken: no stage directions or markdown,
-    no leading 'Judge:' label, at most 3 sentences and 70 words (Urdu: 2 and 40)."""
-    sent_cap, word_cap = REPLY_LIMITS.get(language, REPLY_LIMITS["en"])
+def cap_reply(text: str, language: str = "en", persona: str | None = None,
+              max_words: int | None = None, max_sentences: int | None = None) -> str:
+    """Keep the AI's turn short and spoken: no stage directions or markdown, no leading 'Judge:'
+    label, and a limit of sentences and words by language and speaker. The reply is cut ONLY at a
+    sentence end: a sentence that was cut off by the token limit is dropped, and a first sentence that
+    is longer than the word limit is kept whole rather than cut in the middle."""
+    kind = "bench" if persona in ("judge", "counsel") else "talker"
+    sent_cap, word_cap = REPLY_LIMITS.get((language, kind), REPLY_LIMITS[("en", "talker")])
     max_sentences = max_sentences or sent_cap
     max_words = max_words or word_cap
     t = (text or "").replace("**", "").replace("__", "").replace("`", "")
     t = _STAGE.sub(" ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = _LABEL.sub("", t, count=1).strip().strip('"“”').strip()
+    t = _LABEL.sub("", t, count=1).strip().strip('"\u201c\u201d').strip()
     if not t:
         return ""
-    sentences = _SENTENCE_END.split(t)[:max_sentences]
-    out = " ".join(sentences)
-    words = out.split()
-    if len(words) > max_words:
-        kept, count = [], 0
-        for s in sentences:
-            n = len(s.split())
-            if count + n > max_words:
-                break
-            kept.append(s)
-            count += n
-        out = " ".join(kept) if kept else " ".join(words[:max_words]).rstrip(",;:") + "..."
-    return out
+    sentences = _SENTENCE_END.split(t)
+    if len(sentences) > 1 and not _TERMINAL.search(sentences[-1]):
+        sentences = sentences[:-1]                       # the last one was cut off mid-sentence
+    kept, count = [], 0
+    for s in sentences[:max_sentences]:
+        n = len(s.split())
+        if kept and count + n > max_words:
+            break
+        kept.append(s)
+        count += n
+    return " ".join(kept)
 
 
 class SimulatorService:
@@ -288,20 +318,22 @@ class SimulatorService:
             grounding.authorities_for(scenario, answer),          # the knowledge-base hook: empty today
         )
         raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
-        persona, body = split_speaker(raw, scenario["ai_speaker"]) if scenario["mode"] == "oral_argument" \
-            else (scenario["ai_speaker"], raw)
-        reply = cap_reply(body, sess.language)
-        if not reply:
+        speakers = (split_turns(raw, scenario["ai_speaker"]) if scenario["mode"] == "oral_argument"
+                    else [(scenario["ai_speaker"], raw)])
+        replies = [(who, cap_reply(body, sess.language, who)) for who, body in speakers]
+        replies = [(who, body) for who, body in replies if body]
+        if not replies:
             raise SimulatorBusy(message="The reply came back empty.", hint="Send your answer again.")
 
         next_idx = (turns[-1].idx + 1) if turns else 0
         user_turn = self._add_turn(sess, next_idx, "user", answer)
-        ai_turn = self._add_turn(sess, next_idx + 1, "ai", reply, persona)
+        ai_turns = [self._add_turn(sess, next_idx + 1 + n, "ai", body, who) for n, (who, body) in enumerate(replies)]
         sess.user_turns += 1
         self.db.commit()
         return {
             "user_turn": self._turn_view(user_turn),
-            "ai_turn": self._turn_view(ai_turn),
+            "ai_turn": self._turn_view(ai_turns[0]),            # the first speaker (kept for older callers)
+            "ai_turns": [self._turn_view(t) for t in ai_turns],   # one per speaker, each its own bubble
             "user_turns": sess.user_turns,
             "seconds_remaining": self._seconds_left(sess),
         }

@@ -49,10 +49,20 @@ export default function SessionPage() {
   // Browsers fill their voice list late; re-render when it changes.
   useEffect(() => onVoicesChanged(() => setVoicesVersion((v) => v + 1)), []);
 
+  // Speak one or more replies in order, each in the voice of its own speaker.
   const say = useCallback(
-    (text, persona) => {
+    (items) => {
       if (!voiceOn || !support.synthesis) return;
-      setSpeaking(speak(text, persona || speaker, { language, onEnd: () => setSpeaking(false) }));
+      const queue = (Array.isArray(items) ? items : [items]).filter((t) => t?.text);
+      const next = (n) => {
+        if (n >= queue.length) {
+          setSpeaking(false);
+          return;
+        }
+        const ok = speak(queue[n].text, queue[n].persona || speaker, { language, onEnd: () => next(n + 1) });
+        setSpeaking(ok);
+      };
+      next(0);
     },
     [voiceOn, support.synthesis, speaker, language]
   );
@@ -89,9 +99,11 @@ export default function SessionPage() {
     mutationFn: (text) => simulatorApi.sendTurn(id, text),
     onMutate: () => setProblem(null),
     onSuccess: (data) => {
-      append({ user_turns: data.user_turns, seconds_remaining: data.seconds_remaining }, data.user_turn, data.ai_turn);
+      // One bubble per speaker: the server splits a reply that has two speakers.
+      const replies = data.ai_turns || [data.ai_turn];
+      append({ user_turns: data.user_turns, seconds_remaining: data.seconds_remaining }, data.user_turn, ...replies);
       if (data.seconds_remaining != null) setSecondsLeft(data.seconds_remaining);
-      say(data.ai_turn.text, data.ai_turn.persona);
+      say(replies);
     },
     onError: (e, text) => {
       const err = apiError(e, "Your answer could not be sent.");
@@ -174,7 +186,7 @@ export default function SessionPage() {
   useEffect(() => {
     if (session && !openingSpoken.current && session.turns.length === 1) {
       openingSpoken.current = true;
-      say(session.turns[0].text, session.turns[0].persona);
+      say(session.turns[0]);
     }
   }, [session, say]);
 
