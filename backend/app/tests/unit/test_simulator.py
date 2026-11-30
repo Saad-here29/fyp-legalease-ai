@@ -1081,3 +1081,110 @@ def test_an_urdu_reply_with_two_speakers_becomes_two_bubbles(api, fake_ai):
     assert [(t["persona"], t["text"]) for t in r["ai_turns"]] == [
         ("judge", "سکول کی رپورٹیں پیش کریں۔"), ("counsel", "والد کہتے ہیں کہ بیٹے کو باپ کی ضرورت ہے۔")]
 
+
+# ------------------------------------------------------------------ server voices (edge-tts, mocked here)
+
+REAL_VOICE_NAMES = {   # read from edge_tts.list_voices() of edge-tts 7.4.2 on 2026-11-30
+    "en-GB-SoniaNeural", "en-GB-RyanNeural", "en-GB-LibbyNeural", "en-GB-ThomasNeural", "en-IN-NeerjaNeural",
+    "en-IN-PrabhatNeural", "en-US-JennyNeural", "en-US-GuyNeural", "en-US-AriaNeural", "en-US-AndrewNeural",
+    "en-US-AvaNeural", "en-US-BrianNeural", "ur-PK-UzmaNeural", "ur-PK-AsadNeural", "ur-IN-GulNeural", "ur-IN-SalmanNeural"}
+
+
+@pytest.fixture
+def fake_voice(monkeypatch, tmp_path):
+    from app.core.config import settings
+    from app.simulator import tts
+    monkeypatch.setattr(settings, "SIMULATOR_TTS_CACHE_DIR", str(tmp_path / "tts"))
+    calls = []
+
+    async def fetch(text, voice):
+        calls.append((text, voice))
+        return b"ID3" + text.encode("utf8")[:40]
+    monkeypatch.setattr(tts, "_fetch", fetch)
+    return calls
+
+
+def test_every_role_has_its_own_voice_in_each_language_and_gender():
+    from app.simulator import tts
+    for lang in tts.LANGUAGES:
+        for gender in tts.GENDERS:
+            voices = [tts.voice_for(lang, role, gender) for role in tts.ROLES]
+            assert all(v.name in REAL_VOICE_NAMES for v in voices), (lang, gender)
+            assert len({(v.name, v.rate, v.pitch) for v in voices}) == len(tts.ROLES), (lang, gender)   # all six differ
+            if lang == "en":
+                assert len({v.name for v in voices}) == len(tts.ROLES)         # English: six different voices
+    assert tts.voice_for("en", "judge", "f").name == "en-GB-SoniaNeural" and tts.voice_for("en", "judge", "m").name == "en-GB-RyanNeural"
+    assert {tts.voice_for("ur", r, g).name for r in tts.ROLES for g in tts.GENDERS} <= {
+        "ur-PK-UzmaNeural", "ur-PK-AsadNeural", "ur-IN-GulNeural", "ur-IN-SalmanNeural"}
+    assert tts.voice_for("en", "judge", "x") == tts.voice_for("en", "judge", "m")              # unknown gender: male voice
+
+
+def test_spoken_text_is_cleaned_and_limited():
+    from app.simulator import tts
+    assert tts.clean_text("**Judge:** *nods*  Please   proceed.") == "Judge: Please proceed."
+    assert len(tts.clean_text("word " * 500)) <= tts.MAX_CHARS and tts.clean_text("  ") == ""
+
+
+def test_audio_is_cached_by_text_and_voice(fake_voice):
+    import asyncio
+
+    from app.simulator import tts
+    first = asyncio.run(tts.synthesize("Counsel, please proceed.", "en", "judge", "f"))
+    again = asyncio.run(tts.synthesize("Counsel,   please proceed.", "en", "judge", "f"))
+    other = asyncio.run(tts.synthesize("Counsel, please proceed.", "en", "judge", "m"))
+    assert first[2] is False and again[2] is True and other[2] is False and again[0] == first[0]
+    assert len(fake_voice) == 2                                                  # the repeat was not fetched
+
+
+def test_a_dropped_request_is_retried_and_total_failure_is_reported_plainly(monkeypatch, tmp_path):
+    import asyncio
+
+    from app.core.config import settings
+    from app.simulator import tts
+    monkeypatch.setattr(settings, "SIMULATOR_TTS_CACHE_DIR", str(tmp_path / "tts"))
+    attempts = []
+
+    async def flaky(text, voice):
+        attempts.append((voice.rate, voice.pitch))
+        if len(attempts) < 3:
+            raise RuntimeError("closed before audio")
+        return b"ID3ok"
+    monkeypatch.setattr(tts, "_fetch", flaky)
+    audio, _v, _hit = asyncio.run(tts.synthesize("Please proceed.", "ur", "judge", "f"))
+    assert audio == b"ID3ok" and attempts[1] == ("+0%", "+0Hz") and attempts[0] == attempts[2] != attempts[1]
+
+    async def dead(text, voice):
+        raise RuntimeError("no network")
+    monkeypatch.setattr(tts, "_fetch", dead)
+    with pytest.raises(tts.TTSUnavailable) as e:
+        asyncio.run(tts.synthesize("Another line.", "en", "witness", "f"))
+    assert "could not be reached" in e.value.message and e.value.status_code == 503
+
+
+def test_tts_route(api, fake_voice):
+    client, u = api
+    body = {"text": "**Judge:** Please proceed.", "language": "en", "role": "judge", "gender": "f"}
+    assert client.post("/api/v1/simulator/tts", json=body).status_code == 401
+    assert client.post("/api/v1/simulator/tts", json=body, headers=_hdr(u["client"])).status_code == 403
+    assert client.post("/api/v1/simulator/tts", json={**body, "role": "bailiff"}, headers=_hdr(u["student"])).status_code == 422
+    r = client.post("/api/v1/simulator/tts", json=body, headers=_hdr(u["student"]))
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content.startswith(b"ID3")
+    assert r.headers["x-tts-voice"] == "en-GB-SoniaNeural" and r.headers["x-tts-cache"] == "miss"
+    assert fake_voice[0][0] == "Judge: Please proceed."                          # markdown removed before speaking
+    again = client.post("/api/v1/simulator/tts", json=body, headers=_hdr(u["student"]))
+    assert again.headers["x-tts-cache"] == "hit" and len(fake_voice) == 1
+
+
+def test_tts_route_says_so_when_the_voice_service_is_down(api, monkeypatch, tmp_path):
+    from app.core.config import settings
+    from app.simulator import tts
+    monkeypatch.setattr(settings, "SIMULATOR_TTS_CACHE_DIR", str(tmp_path / "tts"))
+
+    async def dead(text, voice):
+        raise RuntimeError("no network")
+    monkeypatch.setattr(tts, "_fetch", dead)
+    client, u = api
+    r = client.post("/api/v1/simulator/tts", json={"text": "Hello there.", "language": "ur", "role": "witness", "gender": "m"},
+                    headers=_hdr(u["student"]))
+    assert r.status_code == 503 and r.json()["error"]["code"] == "tts_unavailable"
+    assert "could not be reached" in r.json()["error"]["message"] and "browser" in r.json()["error"]["hint"]

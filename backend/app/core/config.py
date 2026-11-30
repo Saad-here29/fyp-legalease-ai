@@ -208,6 +208,8 @@ class Settings(BaseSettings):
     SIMULATOR_FEEDBACK_MAX_TOKENS: int = 1300   # reply cap for the one feedback call
     SIMULATOR_MAX_USER_TURNS: int = 30          # safety cap per session
     SIMULATOR_MAX_INPUT_CHARS: int = 1500       # one spoken or typed answer
+    SIMULATOR_TTS_CACHE_DIR: str = "./storage/simulator/tts_cache"   # spoken lines, cached by text and voice
+    SIMULATOR_TTS_TIMEOUT: float = 12.0         # seconds to wait for the voice service, per try
 
 
 @lru_cache

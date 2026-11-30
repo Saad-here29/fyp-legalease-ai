@@ -146,14 +146,18 @@ def cap_reply(text: str, language: str = "en", persona: str | None = None,
 
 
 class SimulatorService:
-    def __init__(self, db: Session, user: User) -> None:
-        self.db = db
-        self.user = user
+    @staticmethod
+    def require_participant(user: User) -> None:
         if user.role not in (UserRole.LAWYER, UserRole.STUDENT):
             raise NotAuthorized(
                 "The Practice Simulator is for law students and lawyers.",
                 hint="Sign in with a student or lawyer account.",
             )
+
+    def __init__(self, db: Session, user: User) -> None:
+        self.db = db
+        self.user = user
+        self.require_participant(user)
 
     # ------------------------------------------------------------ helpers
 

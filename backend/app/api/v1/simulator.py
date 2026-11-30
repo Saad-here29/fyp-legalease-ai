@@ -8,13 +8,15 @@ SQLite database (app/simulator/db.py)."""
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import ValidationFailed
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.models.user import User
+from app.simulator import tts
 from app.simulator.db import get_sim_db
 from app.simulator.service import SimulatorService
 
@@ -38,6 +40,13 @@ class StartSessionRequest(BaseModel):
     scenario_id: str = Field(min_length=1, max_length=80)
     language: Literal["en", "ur"] = "en"
     hotseat: bool = False          # two real lawyers at one laptop (hearing scenarios only)
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    language: Literal["en", "ur"] = "en"
+    role: Literal["judge", "reader", "counsel", "opposing_party", "witness", "client"]
+    gender: Literal["f", "m"] = "m"
 
 
 class LanguageRequest(BaseModel):
@@ -98,6 +107,19 @@ def end_session(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
 @router.get("/sessions/{session_id}/report", summary="The feedback report of an ended session")
 def session_report(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).report(str(session_id))
+
+
+@router.post("/tts", summary="Speak a line: mp3 audio in the voice of a role (server-side edge-tts, cached)",
+             responses={200: {"content": {"audio/mpeg": {}}}})
+async def speak(payload: TTSRequest, user: SimUser):
+    # Needs a signed-in student or lawyer, like every simulator route.
+    SimulatorService.require_participant(user)
+    try:
+        audio, voice, hit = await tts.synthesize(payload.text, payload.language, payload.role, payload.gender)
+    except ValueError as e:
+        raise ValidationFailed(message="There is nothing to say.", hint=str(e)) from e
+    return Response(content=audio, media_type="audio/mpeg", headers={
+        "X-TTS-Voice": voice.name, "X-TTS-Cache": "hit" if hit else "miss", "Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/progress", summary="My progress across sessions (FR-PS-04)")
