@@ -32,8 +32,10 @@ backend/app/simulator/
 backend/app/api/v1/simulator.py     the routes
 backend/app/tests/unit/test_simulator.py     74 tests, the model is always a fake
 frontend/src/features/practice-simulator/    library, session, report, progress, speech.js, urdu.css
+frontend/src/features/practice-simulator/courtroom/   the scene: Avatars.jsx (SVG people), CourtroomScene.jsx, seats.js, gavel.js, courtroom.css
 scripts/simulator/seed_demo.py      demo users and databases without PostgreSQL
 scripts/simulator/live_smoke.py     live check with a token budget
+scripts/simulator/fake_ai_server.py a CANNED-AI backend (port 8011) for testing the screens with no model
 ```
 
 ### A scenario, built for a later grounded version
@@ -147,6 +149,52 @@ voice and pitch for judge, witness, client and counsel. If there is no Urdu voic
 and the page says so; Urdu text is never read in an English voice. No microphone, no permission, no network or an
 unsupported browser (for example Firefox) gives a plain message and the typed box keeps working.
 
+## The courtroom screen
+
+The session screen is a scene (`courtroom/CourtroomScene.jsx`): the judge on a raised bench at the top centre with the
+court reader beside it; **your counsel table with your client on the left**; **the opposing counsel table on the
+right**; the **witness box** in the centre. Below it: the live transcript, the big push-to-talk button, the editable box
+(what the microphone hears is put there, and nothing is sent until Send), an **Objection** button, an **exhibits**
+panel, and a clock (a countdown in lawyer mode, elapsed time in student mode). The people are original flat SVG
+illustrations (`Avatars.jsx`), not real or known characters; whether the judge, witness or opposing counsel is drawn
+as a woman or a man comes from the scenario data (`ai_gender`, `opposing_gender`).
+
+- **Who is speaking.** Each AI turn already carries a speaker tag (`persona`: judge, counsel, witness, client). The scene
+  maps it to a seat (`seats.js: seatForPersona`), lights that seat with a ring, a **sound wave** and a moving mouth, and
+  shows the words as a **subtitle** (right to left in Nastaliq for Urdu). A reply with two speakers is shown one after the
+  other, each lit in turn. Your own lines light your seat while you speak (the interim words while the microphone
+  listens) and when you send.
+- **The court reader** is a scripted announcer, not the AI: it opens the court ("All rise. The court is in session: ...")
+  and announces when time is up. Its lines are not part of the transcript and cost no tokens; the plate says "scripted".
+- **Gavel.** A subtle gavel sound (made with the Web Audio API, no audio file, low volume) and a small tap of the gavel
+  on the bench when the court opens and when the judge gives an order or a ruling (a plain question does not ring it).
+  An order is recognised by words such as order, direct, produce, submit, proceed, adjourn, granted, dismissed,
+  sustained, overruled (and Urdu equivalents). "Gavel on/off" turns it off.
+- **Thinking.** While a reply is loading, three bouncing dots and a slight bob appear on the seat that will answer.
+- **Objection.** Available in hearing scenarios (disabled with a tooltip elsewhere). It puts "Objection, My Lady." in the
+  box for you to add the ground; the judge is told to rule at once, sustained or overruled, with a one-line reason.
+- **Exhibits.** The documents and then the evidence in the case file, lettered A, B, C. In a client interview there are
+  none yet (the client has not shown you her papers).
+- **Laptop, projector, full screen.** The scene is sized in container units, so it scales. On a short screen (under
+  820 px high) the figures shrink so the controls stay near. **Projector view** enlarges the whole page by 20%, and
+  **Full screen** shows the scene alone. Animations stop under the system's "reduce motion" setting.
+
+## Two lawyers, one laptop (hot-seat)
+
+On any hearing scenario, the library offers "Two lawyers, one laptop". Two real people share the laptop: **Lawyer A**
+argues the scenario's own side and **Lawyer B** the other side (`opposing_role`). Each has their own push-to-talk button,
+editable box, Send and Objection. One AI judge answers both: each line it receives starts with `[Lawyer A]` or
+`[Lawyer B]`, and it is told to be the judge only, to address the lawyer who just spoke, to be even-handed, and to rule on
+objections. The AI never speaks as counsel in this mode (the other side's script is not even in its prompt). Only one
+microphone listens at a time.
+
+**Feedback and scores are kept per participant**: ending the session makes one feedback call for each lawyer, judging only
+that lawyer's own lines (the other lawyer's lines are shown as context), with Lawyer B marked against the other side's own
+points. A lawyer who never spoke is not marked, and a retry after a busy service redoes only the lawyer that is missing.
+Two-lawyer sessions are **not** added to the account's progress, because two people share one account. There is no coach in
+this mode. The library also shows a clearly labelled **"Coming next: play with a partner on another device"** card; it is
+not built and does nothing. There is no remote multiplayer.
+
 ## The place for laws and judgments (not connected)
 
 `backend/app/simulator/grounding.py: authorities_for` is the marked place. A later version will take a scenario's
@@ -190,7 +238,7 @@ listens on ports 8000 and 5173**, so do not use it if another project runs there
 
 ## Tests
 
-`pytest app/tests/unit/test_simulator.py`: 74 tests, no model calls (the model is a fake, and a guard fails any test
+`pytest app/tests/unit/test_simulator.py`: 84 tests, no model calls (the model is a fake, and a guard fails any test
 that reaches the real client). They cover the catalogue (12 scenarios, family topics only, structure, secrets hidden,
 reconciliation opening in both languages), access (clients refused, sessions private), the turn flow (saved together,
 nothing saved on failure, 12-turn window and consistency note, time limit, interruption rule, first-exchange
@@ -204,7 +252,7 @@ retry after busy or unreadable), progress, the rubric maths, Urdu (session langu
 
 | What | Result |
 |---|---|
-| Backend tests | 74 passed (about 2 minutes) |
+| Backend tests | 84 passed |
 | Real-browser UI check (headless Chrome, no model) | library 12 scenarios; topic filter and mode filter work; Urdu session renders right to left in Nastaliq; typed answer in Urdu kept after a failed send; English/Urdu switch works; progress empty state |
 | Voice | not testable in the headless browser (0 voices, no microphone) |
 | First live run (10 witness turns, 3 Urdu turns, 4 judge turns, 4 client turns, 1 feedback) | found: the client gave away several hidden facts to an open question, the witness invented a school report, one judge reply held two speakers, judge replies were long. English turn about 575 tokens on average (484 to 651 as the history grows); Urdu turn 584 on average (3 turns), about 16% more than an English turn at the same turn number (552/563/638 against 484/491/536); feedback 1,509 tokens |
@@ -226,6 +274,29 @@ score varies between runs; their AI lines were canned (only the feedback call wa
 legal accuracy is generous for a cross-examination with no legal claim in it. The split of an inner speaker tag was
 verified by tests with a fake model, not live (the third judge turn, where the other side's counsel usually speaks, was
 not run). The 10+ turn run was not repeated, and no judge or client session was run for 10 turns.
+
+**Courtroom scene and two-lawyer mode (screenshots in `docs/demo_screenshots/`, see its README).** Chrome, headless, against
+a canned-AI backend for most of it:
+
+| Check | What I saw |
+|---|---|
+| Library | 12 scenarios; 4 hearings with a "Two lawyers, one laptop" button; the "Coming next" card |
+| Opening | the court reader lit and subtitled, the gavel tapped, then the judge lit with the reconciliation question |
+| Laptop 1366x768 | scene 1030 x 376 px, no horizontal scroll; no overlapping name plates after a fix |
+| Thinking | with the reply held back 1.6 s, the dots appeared on the judge's seat |
+| Two speakers in one reply | the seats lit in turn (judge, then opposing counsel) and the transcript held two separate bubbles |
+| Objection | the box began "Objection, My Lady. "; the canned judge's "Sustained" tapped the gavel |
+| Urdu | subtitle, bubbles and box right to left in Noto Nastaliq Urdu; the no-Urdu-voice notice showed |
+| Projector 1920x1080 | scene 1568 px wide, no horizontal scroll; Full screen entered (`document.fullscreenElement` was the scene) |
+| Witness / interview | the witness lit in the box; in the interview the exhibits panel said there are none yet; Objection disabled outside a hearing |
+| Hot-seat | two push-to-talk buttons and two boxes; A's turn lit the left table, B's the right; the judge answered both; "LAWYER A / LAWYER B" labels; the report had two sections (canned scores 72 and 48) |
+| Real model (Groq), 3 calls | the judge answered a reconciliation reply and ruled on an objection ("Objection overruled; the remarriage may affect the child's home environment, which is relevant to welfare."), the gavel tapped on "overruled", and the witness answered in one line. **2,052 of a 3,000-token cap** (786, 802 and 464) |
+
+Not verified: the gavel *sound* was started (the audio calls succeeded) but nobody listened to it, so its loudness and
+quality are untested; the sound-wave and mouth animations were seen to switch on (classes and screenshots), not judged for
+smoothness; a real microphone and a real voice were not available (see Voice), so the push-to-talk buttons were only checked
+to exist and be enabled; the hot-seat feedback was exercised with canned feedback, never with the real model; the
+scene was not looked at on a real projector.
 
 ## Demo script (5 minutes, three scenarios)
 
