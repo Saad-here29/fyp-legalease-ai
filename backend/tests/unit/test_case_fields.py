@@ -2,7 +2,7 @@
 case number, petitioner, respondent, next hearing date (plus the existing
 court and summary). Role rules and the timeline entries for edits."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -128,8 +128,10 @@ def test_closed_case_cannot_be_edited(db_session, people):
 
 def test_stats_list_upcoming_hearings(db_session, people):
     svc = CaseService(db_session)
-    soon, later, past = (date.today() + timedelta(days=2), date.today() + timedelta(days=20),
-                         date.today() - timedelta(days=1))
+    # The service compares with today's date in UTC; use the same clock, or the
+    # test fails between local midnight and 05:00 in Pakistan (UTC+5).
+    today = datetime.now(UTC).date()
+    soon, later, past = today + timedelta(days=2), today + timedelta(days=20), today - timedelta(days=1)
     _case(db_session, people["lawyer"], title="Later case", next_hearing_date=later)
     _case(db_session, people["lawyer"], title="Soon case", next_hearing_date=soon, case_number="C-1")
     _case(db_session, people["lawyer"], title="Past case", next_hearing_date=past)
