@@ -26,6 +26,8 @@ dnspython>=2.6.1
 # ===== Authentication & security =====
 PyJWT==2.9.0
 bcrypt==4.2.0
+# Fernet encryption of uploaded files at rest (app/core/file_crypto.py)
+cryptography>=43
 
 # ===== AI / NLP =====
 # openai: the client for Groq (OpenAI-compatible API) and the OpenAI fallback

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.ai import ner
 from app.ai.client import get_ai_client
 from app.ai.summary_sections import extract_clauses_and_risks
-from app.core.rate_limit import limit
+from app.core import file_crypto
 from app.core.config import settings
 from app.core.exceptions import (
     FileTooLarge,
@@ -31,6 +31,7 @@ from app.core.exceptions import (
     ValidationFailed,
 )
 from app.core.logging import logger
+from app.core.rate_limit import limit
 from app.db.session import SessionLocal, get_db
 from app.middlewares.auth import CurrentUser
 from app.models.document import Document, DocumentAnalysis
@@ -184,6 +185,10 @@ def upload_document(
         ocr = get_ocr_service()
         extracted = ocr.extract(storage_path)
 
+        # Encrypted at rest from here on (plain only while it was checked
+        # and read above). No key configured: stays plain.
+        file_crypto.encrypt_in_place(storage_path)
+
         doc = Document(
             case_id=case_id,
             uploaded_by_id=user.id,
@@ -329,7 +334,8 @@ def analyze_document(
         if not text.strip():
             # Re-attempt extraction in case it was uploaded before OCR was
             # configured — local/fast, fine to do inside this session.
-            text = get_ocr_service().extract(Path(doc.storage_path)) or ""
+            with file_crypto.plain_copy(Path(doc.storage_path)) as plain:
+                text = get_ocr_service().extract(plain) or ""
             doc.extracted_text = text
             db.commit()
         # Nothing to analyse (e.g. a scanned file with OCR unavailable):

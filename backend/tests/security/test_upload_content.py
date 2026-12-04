@@ -71,7 +71,7 @@ def _nothing_kept(folder, db_session):
 # ----- accepted ---------------------------------------------------------
 
 @pytest.mark.parametrize("name,data", [
-    ("lease.txt", "The tenant shall pay rent.".encode()),
+    ("lease.txt", b"The tenant shall pay rent."),
     ("urdu.txt", "کرایہ دار کرایہ ادا کرے گا".encode()),
     ("utf16.txt", "﻿Rent".encode("utf-16")),
     ("scan.png", b"\x89PNG\r\n\x1a\n" + b"0" * 32),

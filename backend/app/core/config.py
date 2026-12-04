@@ -80,6 +80,9 @@ class Settings(BaseSettings):
 
     # ===== Storage =====
     UPLOAD_DIR: str = "./uploads"
+    # Fernet key(s) for uploaded files at rest (app/core/file_crypto.py). Comma-separated:
+    # the first encrypts, all decrypt. Empty: new uploads are stored unencrypted.
+    FILE_ENCRYPTION_KEY: str = ""
     MAX_UPLOAD_SIZE_MB: int = 50
     DOC_MAX_SIZE_MB: int = 20
 
