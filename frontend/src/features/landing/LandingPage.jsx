@@ -33,7 +33,8 @@ export default function LandingPage() {
   const { data: stats } = useQuery({
     queryKey: ["research-stats"], queryFn: researchApi.stats, staleTime: Infinity, enabled: isAuthenticated,
   });
-  const statutes = stats?.documents ? stats.documents.toLocaleString() : "900";
+  // Only a measured count is shown; signed out (or no index) the sentence has no number.
+  const statutes = stats?.documents ? stats.documents.toLocaleString() : null;
 
   return (
     <div className="min-h-screen bg-ds-paper font-ds-sans text-ds-text">
@@ -189,7 +190,7 @@ function Promises({ statutes }) {
     ],
     [
       "Pakistani law first.",
-      `About ${statutes} Pakistani legal documents — mostly Acts, Ordinances, Codes and Orders — searched by meaning. Questions outside Pakistani law are refused.`,
+      `${statutes ? `About ${statutes} ` : ""}Pakistani legal documents — mostly Acts, Ordinances, Codes and Orders — searched by meaning. Questions outside Pakistani law are refused.`,
     ],
     [
       "Your files stay yours.",
