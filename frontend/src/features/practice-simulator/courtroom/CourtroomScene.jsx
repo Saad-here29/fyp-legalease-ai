@@ -1,6 +1,5 @@
 import { Maximize2, Minimize2 } from "lucide-react";
 import { isUrdu } from "../meta";
-import { Mixed } from "../bidi";
 import { ClientAvatar, CounselAvatar, JudgeAvatar, ReaderAvatar, WitnessAvatar } from "./Avatars";
 import { buildSeats } from "./seats";
 import "../urdu.css";
@@ -26,8 +25,7 @@ function Gavel({ strike }) {
 
 function Seat({ id, spec, stage, thinkingSeat, children }) {
   if (spec.show === false) return null;
-  const preparing = Boolean(stage?.preparing) && stage?.seat === id;   // the audio is being prepared: not lit yet
-  const active = stage?.seat === id && !stage?.preparing;
+  const active = stage?.seat === id;
   const cls = [
     "court-seat",
     id === "judge" ? "is-judge" : "",
@@ -36,7 +34,7 @@ function Seat({ id, spec, stage, thinkingSeat, children }) {
     spec.dim ? "is-dim" : "",
     spec.empty ? "is-empty" : "",
     active ? "is-active" : "",
-    thinkingSeat === id || preparing ? "is-thinking" : "",
+    thinkingSeat === id ? "is-thinking" : "",
   ].join(" ");
   return (
     <div className={cls} data-seat={id} data-active={active ? "true" : "false"}>
@@ -74,15 +72,10 @@ function Subtitle({ stage, idleText }) {
   const rtl = isUrdu(stage?.text);
   return (
     <div className="court-subtitle" aria-live="polite">
-      {stage?.preparing ? (
+      {stage?.text ? (
         <>
           <span className="court-who">{stage.label}</span>
-          <span className="court-idle" data-testid="speaking-soon">is speaking…</span>
-        </>
-      ) : stage?.text ? (
-        <>
-          <span className="court-who">{stage.label}</span>
-          <span className={rtl ? "ds-urdu" : ""} dir={rtl ? "rtl" : undefined} lang={rtl ? "ur" : undefined}><Mixed text={stage.text} /></span>
+          <span className={rtl ? "ds-urdu" : ""} dir={rtl ? "rtl" : undefined} lang={rtl ? "ur" : undefined}>{stage.text}</span>
         </>
       ) : (
         <span className="court-idle">{idleText}</span>

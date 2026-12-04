@@ -2,17 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, FileText, Gavel as GavelIcon, Lightbulb, Loader2, Mic, MicOff } from "lucide-react";
+import {
+  AlertCircle, FileText, Gavel as GavelIcon, Lightbulb, Loader2, MonitorUp, Mic, MicOff, TriangleAlert, Volume2,
+  VolumeX, Bell, BellOff,
+} from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import { ROUTES } from "@/constants";
 import { simulatorApi, apiError } from "./api";
 import { LANGUAGE_LABEL, SPEAKER_LABEL, clock, isUrdu } from "./meta";
-import { playLine, stopAudio } from "./voiceplayer";
-import SettingsMenu from "./SettingsMenu";
-import SideTabs from "./SideTabs";
-import { Mixed, dirProps } from "./bidi";
+import { playLine } from "./voiceplayer";
 import {
-  onVoicesChanged, readSpeechPath, speak, stopSpeaking, useSpeechInput, voiceSupport, writeSpeechPath,
+  hasVoiceFor, onVoicesChanged, readSpeechPath, speak, stopSpeaking, useSpeechInput, voiceSupport, writeSpeechPath,
 } from "./speech";
 import CourtroomScene from "./courtroom/CourtroomScene";
 import CaseBrief from "./CaseBrief";
@@ -38,7 +38,6 @@ const OBJECTION = { en: "Objection, My Lady. ", ur: "اعتراض جناب عا�
 // officers have fixed voices (the hearing redesign sets these per case).
 const genderFor = (persona, aiGender) =>
   persona === "judge" ? "f" : persona === "reader" ? "f" : persona === "counsel" ? "m" : aiGender === "f" ? "f" : "m";
-const PREPARE_MS = 15000;                                   // the longest a line waits for its audio
 const FLAG = { sound: "legalease.sim.sound", projector: "legalease.sim.projector" };
 
 const readFlag = (key, fallback) => {
@@ -73,7 +72,6 @@ export default function SessionPage() {
   const [soundOn, setSoundOn] = useState(() => readFlag(FLAG.sound, true));
   const [projector, setProjector] = useState(() => readFlag(FLAG.projector, false));
   const [speaking, setSpeaking] = useState(false);
-  const [held, setHeld] = useState(() => new Set());           // AI lines not shown yet: each appears when its audio starts
   const [ttsNotice, setTtsNotice] = useState("");                // plain message when the server voice failed
   const [stage, setStage] = useState(null);                     // { seat, label, text }: who speaks now
   const [gavelKey, setGavelKey] = useState(0);
@@ -117,99 +115,61 @@ export default function SessionPage() {
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
 
-  // ---- who speaks: a queue of lines. A line appears (on its seat, as a subtitle and in the transcript) only when
-  // its audio starts playing. While the audio is being prepared the seat shows "X is speaking...". If the audio
-  // fails, or takes more than PREPARE_MS, the text is shown anyway and the screen says so.
-  const reveal = useCallback((idx) => {
-    if (idx == null) return;
-    setHeld((prev) => {
-      if (!prev.has(idx)) return prev;
-      const next = new Set(prev);
-      next.delete(idx);
-      return next;
-    });
-  }, []);
-  const cancelQueue = useCallback(() => {
-    queueToken.current += 1;
-    clearTimeout(stageTimer.current);
-    setHeld((prev) => (prev.size ? new Set() : prev));          // whatever was waiting is shown at once
-  }, []);
-
+  // ---- who speaks: a queue of lines, each lit on its seat, shown as a subtitle, spoken in its own voice
   const announce = useCallback(
     (items) => {
       queueToken.current += 1;
       const token = queueToken.current;
       clearTimeout(stageTimer.current);
-      setHeld(new Set(items.map((i) => i.idx).filter((x) => x != null)));
       const step = (n) => {
         if (token !== queueToken.current) return;
         if (n >= items.length) {
           setSpeaking(false);
-          setHeld(new Set());
           stageTimer.current = setTimeout(() => token === queueToken.current && setStage(null), 1600);
           return;
         }
         const it = items[n];
+        setStage({ seat: it.seat, label: it.label, text: it.text });
+        if (it.gavel && soundOn && playGavel()) setGavelKey((k) => k + 1);
         let moved = false;
-        let failed = false;
         const next = () => {
           if (moved) return;
           moved = true;
           clearTimeout(stageTimer.current);
           step(n + 1);
         };
-        const showText = () => {
-          reveal(it.idx);
-          setStage({ seat: it.seat, label: it.label, text: it.text });
-          if (it.gavel && soundOn && playGavel()) setGavelKey((k) => k + 1);
-        };
         const dwell = Math.max(1800, 45 * it.text.length);
         if (!(voiceOn && it.voice)) {
           setSpeaking(false);
-          showText();
           stageTimer.current = setTimeout(next, dwell);
           return;
         }
+        // The server voice first: the seat stays lit for the length of the audio. The browser voice is a fallback only.
         setSpeaking(false);
-        setStage({ seat: it.seat, label: it.label, text: "", preparing: true });     // "X is speaking..."
-        const fail = (why) => {
-          if (failed || moved || token !== queueToken.current) return;
-          failed = true;
-          clearTimeout(stageTimer.current);
-          stopAudio();
-          showText();
-          const spoke = support.synthesis && speak(it.text, it.voice, { language, onEnd: next });
-          setTtsNotice(spoke ? `${why} The text is shown, read by the browser's own voice.` : `${why} The text is shown without sound.`);
-          setSpeaking(Boolean(spoke));
-          stageTimer.current = setTimeout(next, spoke ? 20000 : dwell);
-        };
-        stageTimer.current = setTimeout(() => fail("The server voice is taking too long."), PREPARE_MS);
+        stageTimer.current = setTimeout(() => !moved && setSpeaking(false), 0);
         playLine(
           { text: it.text, language, role: it.voice, gender: it.gender || "m" },
-          {
-            onStart: () => {
-              if (failed || token !== queueToken.current) return;
-              clearTimeout(stageTimer.current);
-              showText();
-              setSpeaking(true);
-              setTtsNotice("");
-            },
-          }
+          { onStart: () => token === queueToken.current && setSpeaking(true) }
         ).then((res) => {
-          if (token !== queueToken.current || moved || failed) return;
+          if (token !== queueToken.current || moved) return;
           if (res.ok) {
+            setTtsNotice("");
             setSpeaking(false);
             if (res.reason === "ended") next();
             return;
           }
-          fail(res.reason === "blocked"
-            ? "The browser blocked sound until you click on the page."
-            : "The server voice could not be reached.");
+          const why = res.reason === "blocked"
+            ? "The browser blocked sound until you click on the page. Press Begin or any button, then continue."
+            : "The server voice could not be reached.";
+          const spoke = support.synthesis && speak(it.text, it.voice, { language, onEnd: next });
+          setTtsNotice(spoke ? `${why} Using the browser's own voice instead.` : `${why} Read the text on screen.`);
+          setSpeaking(Boolean(spoke));
+          stageTimer.current = setTimeout(next, spoke ? 20000 : dwell);
         });
       };
       step(0);
     },
-    [soundOn, voiceOn, support.synthesis, language, reveal]
+    [soundOn, voiceOn, support.synthesis, language]
   );
 
   const linesFor = useCallback(
@@ -223,7 +183,6 @@ export default function SessionPage() {
             seat: seatForPersona(persona),
             label: (inHearing && t.name) || SPEAKER_LABEL[persona],
             text: t.text,
-            idx: t.idx,
             voice: persona === "party" ? "opposing_party" : persona,
             gender: t.gender || genderFor(persona, session?.scenario.ai_gender),
             gavel: (persona === "judge" && isOrder(t.text)) || (inHearing && persona === "reader" && t.idx === 0),
@@ -267,7 +226,8 @@ export default function SessionPage() {
     mutationFn: ({ text, who }) => simulatorApi.sendTurn(id, text, hotseat ? who : undefined),
     onMutate: ({ text, who }) => {
       setProblem(null);
-      cancelQueue();                                            // stop any queue; this line is now the speaker
+      queueToken.current += 1;                                  // stop any queue; this line is now the speaker
+      clearTimeout(stageTimer.current);
       setStage({ seat: userSeat(who), label: userLabel(who), text });
     },
     onSuccess: (data) => {
@@ -306,7 +266,8 @@ export default function SessionPage() {
     mutationFn: ({ stage: to, witnessId }) => simulatorApi.advance(id, to, witnessId),
     onMutate: () => {
       setProblem(null);
-      cancelQueue();
+      queueToken.current += 1;
+      clearTimeout(stageTimer.current);
       stopSpeaking();
       setSpeaking(false);
     },
@@ -368,7 +329,7 @@ export default function SessionPage() {
   const beginTalk = (who) => {
     stopSpeaking();
     setSpeaking(false);
-    cancelQueue();
+    queueToken.current += 1;
     speechOf[who].start();
   };
   const endTalk = (who) => speechOf[who].stop();
@@ -376,7 +337,8 @@ export default function SessionPage() {
   const objection = (who) => {
     const text = OBJECTION[language];
     setDrafts((d) => ({ ...d, [who]: d[who].startsWith(text) ? d[who] : `${text}${d[who]}` }));
-    cancelQueue();
+    queueToken.current += 1;
+    clearTimeout(stageTimer.current);
     setStage({ seat: userSeat(who), label: userLabel(who), text: language === "ur" ? "اعتراض!" : "Objection!" });
     stageTimer.current = setTimeout(() => setStage(null), 1400);
     boxRefs.current[who]?.focus();
@@ -481,6 +443,7 @@ export default function SessionPage() {
   const userTurns = session.user_turns;
   const progressPct = Math.min(100, Math.round((userTurns / session.suggested_turns) * 100));
   const urdu = language === "ur";
+  const urduVoiceMissing = urdu && support.synthesis && voiceOn && !hasVoiceFor("ur");
   const labelOf = (t) => {
     if (t.speaker === "user") return hotseat && t.participant ? `Lawyer ${t.participant.toUpperCase()}` : "You";
     return (hearingInfo && t.name) || SPEAKER_LABEL[t.persona || speaker];
@@ -513,10 +476,7 @@ export default function SessionPage() {
         <CaseBrief
           session={session}
           language={language}
-          onBegin={() => {
-            setHeld(new Set(session.turns.map((t) => t.idx)));
-            setBegun(true);
-          }}
+          onBegin={() => setBegun(true)}
           onLanguage={(l) => l !== language && setLang.mutate(l)}
           pending={setLang.isPending}
         />
@@ -524,93 +484,23 @@ export default function SessionPage() {
     );
   }
 
-  const visible = session.turns.filter((t) => !held.has(t.idx));
-  const brief = hearingInfo?.brief;
-  const tabs = [
-    {
-      id: "brief", label: "Case brief",
-      content: brief ? (
-        <div className="space-y-3">
-          <p className="ds-meta">{brief.client.name}, {brief.client.label.toLowerCase()}. What my client told me:</p>
-          <ul className="space-y-2 list-disc pl-5" data-testid="brief-account">{brief.account.map((f) => <li key={f}>{f}</li>)}</ul>
-          <p className="ds-meta">The other side, as pleaded:</p>
-          <p>{brief.their_claim}</p>
-        </div>
-      ) : (
-        <ul className="space-y-2 list-disc pl-5">{sc.case_file.facts.map((f) => <li key={f}>{f}</li>)}</ul>
-      ),
-    },
-    {
-      id: "exhibits", label: `Exhibits${exhibits.length ? ` (${exhibits.length})` : ""}`,
-      content: exhibits.length ? (
-        <ul className="space-y-2" data-testid="exhibits">
-          {exhibits.map((x) => (
-            <li key={x.letter + x.text} className="flex items-start gap-3">
-              <span className="mt-0.5 inline-flex h-6 min-w-[26px] items-center justify-center rounded-ds-sm bg-ds-ink px-1.5 text-[12px] font-semibold text-white">{x.letter}</span>
-              <span className="flex items-start gap-1.5"><FileText className="h-4 w-4 mt-1 shrink-0 text-ds-text-2" aria-hidden="true" />{x.text}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="ds-meta">No exhibits yet. The client has not shown you any papers: ask what she has.</p>
-      ),
-    },
-    {
-      id: "goals", label: "Goals",
-      content: (
-        <ul className="space-y-2 list-disc pl-5">{(brief ? brief.goals : sc.learning_goals).map((g) => <li key={g}>{g}</li>)}</ul>
-      ),
-    },
-  ];
-  const sideFooter = (
-    <div className="space-y-2">
-      <p className="ds-meta" data-testid="answers-count">
-        {userTurns} {userTurns === 1 ? "answer" : "answers"} · aim for {session.suggested_turns} or more
-      </p>
-      <div className="h-1.5 rounded-full bg-ds-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-label="Answers given">
-        <div className="h-1.5 rounded-full bg-ds-ink" style={{ width: `${progressPct}%` }} />
-      </div>
-      {isStudent && !hotseat && (
-        <button onClick={() => hint.mutate()} disabled={waiting || finished || session.hints_used >= session.hint_limit}
-          className="ds-btn-secondary w-full !min-h-[36px]" data-testid="coach-hint" title="A hint points to a technique. It never gives the answer. Hints are in English.">
-          <Lightbulb className="h-4 w-4" aria-hidden="true" />
-          Coach hint ({Math.max(0, session.hint_limit - session.hints_used)} left)
-        </button>
-      )}
-    </div>
-  );
-  const notices = [
-    problem && { tone: "seal", key: "problem", text: `${problem.message} ${problem.hint || ""}` },
-    corrections.length > 0 && {
-      tone: "sheet", key: "corr", testid: "corrections",
-      text: `Legal glossary corrected: ${corrections.map((c) => `${c.from} → ${c.to}`).join("، ")}. Check the words before sending.`,
-    },
-    !speechA.supported && {
-      tone: "review", key: "nomic",
-      text: speechPath === "whisper"
-        ? "Recording is not available here, or the microphone is blocked. Use Settings to switch to Browser mic, or type."
-        : "Voice input is not available in this browser. Use Chrome or Edge, or Settings > Server (Whisper). You can type.",
-    },
-    (speechA.error || speechB.error) && { tone: "review", key: "speecherr", text: speechA.error || speechB.error, dismiss: true },
-    ttsNotice && { tone: "review", key: "tts", text: ttsNotice, testid: "tts-notice" },
-    timeUp && { tone: "seal", key: "time", text: "Time is up. Ending the session to prepare your feedback…" },
-  ].filter(Boolean);
-  const TONE = { seal: "bg-ds-seal-tint text-ds-seal", review: "bg-ds-review-tint text-ds-review", sheet: "bg-ds-sheet text-ds-text" };
-
   return (
     <AppShell bare>
       <div className={`flex-1 min-h-0 overflow-y-auto ${projector ? "court-projector" : ""}`}>
-        <div className="mx-auto w-full max-w-[1760px] px-3 sm:px-5 py-3 space-y-3">
-          {/* ---------------------------------------------------------- slim header */}
-          <header className="flex flex-nowrap items-center justify-between gap-x-4">
-            <div className="min-w-0 flex items-center gap-3">
-              <h1 className="ds-h4 truncate" title={`${sc.title}. You: ${sc.user_role}. The AI: ${sc.ai_role}.`}>{sc.title}</h1>
-              <span className="ds-tag-review shrink-0" data-testid="mock-tag" title={`${sc.review_status}. The AI plays from a file of invented facts and does not look up the law yet.`}>Mock data</span>
-              <span className="ds-meta hidden xl:inline truncate">
-                {hearingInfo ? `Acting for ${hearingInfo.cast.my_client.name}` : `You: ${sc.user_role}`} · {hotseat ? "Two lawyers" : isStudent ? "Student mode" : "Lawyer mode"}
-              </span>
+        <div className="mx-auto w-full max-w-[1480px] px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+          {/* ---------------------------------------------------------- header */}
+          <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0 flex-1 basis-[340px]">
+              <p className="ds-meta">
+                {sc.mode_label} · {hotseat ? "Two lawyers, one laptop" : isStudent ? "Student mode" : "Lawyer mode"}
+              </p>
+              <h1 className="ds-h2 !text-[28px] !leading-[34px]">{sc.title}</h1>
+              <p className="ds-meta mt-1">
+                {hotseat ? `${session.participants[0].label}: ${session.participants[0].role}. ${session.participants[1].label}: ${session.participants[1].role}.`
+                  : `You: ${sc.user_role}. The AI: ${sc.ai_role}.`}
+              </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden" role="group" aria-label="Conversation language">
                 {["en", "ur"].map((l) => (
                   <button
@@ -619,7 +509,7 @@ export default function SessionPage() {
                     onClick={() => l !== language && setLang.mutate(l)}
                     disabled={setLang.isPending || finished}
                     aria-pressed={language === l}
-                    className={`min-h-[36px] px-3 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink ${
+                    className={`min-h-[40px] px-4 font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink ${
                       language === l ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"
                     } ${l === "ur" ? "ds-urdu-input" : ""}`}
                   >
@@ -627,114 +517,225 @@ export default function SessionPage() {
                   </button>
                 ))}
               </div>
-              <SettingsMenu
-                soundOn={soundOn} onSound={toggleSound}
-                voiceOn={voiceOn} voiceAvailable={support.synthesis} onVoice={toggleVoice}
-                speechPath={speechPath} onSpeechPath={choosePath}
-                projector={projector} onProjector={toggleProjector}
-              />
-              <button onClick={endSession} disabled={end.isPending || finished} className="ds-btn-secondary !min-h-[36px] !px-3">
+              <div className="inline-flex rounded-ds border border-ds-ink overflow-hidden" role="group" aria-label="Speech input" data-testid="speech-path">
+                {[["chrome", "Browser mic"], ["whisper", "Server (Whisper)"]].map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => choosePath(v)} aria-pressed={speechPath === v}
+                    title={v === "chrome" ? "Chrome's own recognition (ur-PK / en-US)" : "Record, then Whisper large-v3 on the server"}
+                    className={`min-h-[40px] px-3 font-semibold ${speechPath === v ? "bg-ds-ink-2 text-white" : "bg-transparent text-ds-text hover:bg-ds-sheet"}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {support.synthesis && (
+                <button onClick={toggleVoice} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={voiceOn}>
+                  {voiceOn ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
+                  Voice {voiceOn ? "on" : "off"}
+                </button>
+              )}
+              <button onClick={toggleSound} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={soundOn}>
+                {soundOn ? <Bell className="h-4 w-4" aria-hidden="true" /> : <BellOff className="h-4 w-4" aria-hidden="true" />}
+                Gavel {soundOn ? "on" : "off"}
+              </button>
+              <button onClick={toggleProjector} className="ds-btn-secondary !min-h-[40px] !px-4" aria-pressed={projector}>
+                <MonitorUp className="h-4 w-4" aria-hidden="true" /> Projector view
+              </button>
+              <button onClick={endSession} disabled={end.isPending || finished} className="ds-btn-secondary !min-h-[40px] !px-4">
                 {end.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 End and get feedback
               </button>
             </div>
           </header>
 
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="min-w-0 space-y-3">
-              {/* -------------------------------------------------------- the courtroom */}
-              <div className="mx-auto w-full" style={{ maxWidth: "min(100%, calc((100vh - 500px) * 2.7))" }}>
-                <CourtroomScene
-                  rootRef={sceneRef}
-                  scenario={sc}
-                  hotseat={hotseat}
-                  participants={session.participants}
-                  hearing={hearingInfo}
-                  stage={shownStage}
-                  thinkingSeat={thinkingSeat}
-                  gavelKey={gavelKey}
-                  clock={clockInfo}
-                  fullscreen={fullscreen}
-                  onFullscreen={toggleFullscreen}
-                  idleText={idleText}
-                />
+          {/* ---------------------------------------------------------- the courtroom */}
+          <CourtroomScene
+            rootRef={sceneRef}
+            scenario={sc}
+            hotseat={hotseat}
+            participants={session.participants}
+            hearing={hearingInfo}
+            stage={shownStage}
+            thinkingSeat={thinkingSeat}
+            gavelKey={gavelKey}
+            clock={clockInfo}
+            fullscreen={fullscreen}
+            onFullscreen={toggleFullscreen}
+            idleText={idleText}
+          />
+
+          {hearingInfo && (
+            <StageBar
+              hearing={hearingInfo}
+              pending={advance.isPending}
+              disabled={waiting || finished || timeUp}
+              onAdvance={(to, witnessId) => advance.mutate({ stage: to, witnessId })}
+              onEnd={endSession}
+              ending={end.isPending}
+            />
+          )}
+
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+            {/* -------------------------------------------------------- transcript and controls */}
+            <section aria-label="The hearing" className="min-w-0">
+              <div
+                ref={listRef}
+                className="h-[28vh] min-h-[190px] overflow-y-auto border border-ds-rule rounded-ds bg-ds-sheet p-4 sm:p-5 space-y-3"
+                aria-live="polite"
+                aria-label="Transcript"
+              >
+                {session.turns.map((t) => (
+                  <TurnBubble key={t.idx} turn={t} label={labelOf(t)} hotseat={hotseat} />
+                ))}
+                {waiting && (
+                  <p className="flex items-center gap-2 ds-meta" role="status">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    {hint.isPending ? "The coach is thinking…" : `${aiName} is thinking…`}
+                  </p>
+                )}
               </div>
 
-              {hearingInfo && (
-                <StageBar
-                  hearing={hearingInfo}
-                  pending={advance.isPending}
-                  disabled={waiting || finished || timeUp}
-                  onAdvance={(to, witnessId) => advance.mutate({ stage: to, witnessId })}
-                  onEnd={endSession}
-                  ending={end.isPending}
-                />
+              {problem && (
+                <div className="mt-4 p-4 rounded-ds bg-ds-seal-tint text-ds-seal ds-body" role="alert">
+                  <p className="font-semibold">{problem.message}</p>
+                  {problem.hint && <p>{problem.hint}</p>}
+                </div>
+              )}
+              {corrections.length > 0 && (
+                <p className="mt-4 p-4 rounded-ds bg-ds-sheet ds-body" role="status" data-testid="corrections">
+                  <strong>Legal glossary corrected:</strong>{" "}
+                  {corrections.map((c) => `${c.from} → ${c.to}`).join("، ")}. Check the words in the box before sending.
+                </p>
+              )}
+              {!speechA.supported && (
+                <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+                  <MicOff className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {speechPath === "whisper"
+                      ? "Recording is not available in this browser or the microphone is blocked. Switch to Browser mic, or type your answers below."
+                      : "Voice input is not available in this browser. Use Chrome or Edge, or switch to Server (Whisper). You can type your answers below."}
+                  </span>
+                </p>
+              )}
+              {(speechA.error || speechB.error) && (
+                <p className="mt-4 flex items-start justify-between gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="alert">
+                  <span>{speechA.error || speechB.error}</span>
+                  <button onClick={() => { speechA.clearError(); speechB.clearError(); }} className="ds-link shrink-0">Dismiss</button>
+                </p>
+              )}
+              {ttsNotice && (
+                <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+                  <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{ttsNotice}</span>
+                </p>
+              )}
+              {urduVoiceMissing && ttsNotice && (
+                <p className="mt-4 flex items-start gap-3 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="status">
+                  <VolumeX className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    No Urdu voice is installed in this browser, so the Urdu replies are shown as text only and are
+                    not spoken. You can add an Urdu voice in your system&apos;s speech settings.
+                  </span>
+                </p>
+              )}
+              {timeUp && (
+                <p className="mt-4 p-4 rounded-ds bg-ds-seal-tint text-ds-seal ds-body font-semibold" role="alert">
+                  Time is up. Ending the session to prepare your feedback…
+                </p>
               )}
 
-              {/* -------------------------------------------------------- the conversation */}
-              <section aria-label="The hearing" className="min-w-0">
-                <div
-                  ref={listRef}
-                  className="h-[clamp(96px,15vh,230px)] overflow-y-auto border border-ds-rule rounded-ds bg-ds-sheet p-3 space-y-2"
-                  aria-live="polite"
-                  aria-label="Transcript"
-                  data-testid="transcript"
-                >
-                  {visible.map((t) => (
-                    <TurnBubble key={t.idx} turn={t} label={labelOf(t)} hotseat={hotseat} />
-                  ))}
-                  {(waiting || (stage?.preparing && !waiting)) && (
-                    <p className="flex items-center gap-2 ds-meta" role="status" data-testid="thinking">
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      {hint.isPending ? "The coach is thinking…" : waiting ? `${aiName} is thinking…` : `${stage.label} is speaking…`}
-                    </p>
-                  )}
-                </div>
+              {/* ------------------------------------------------------ talk or type, one panel per lawyer */}
+              <div className={`mt-6 grid gap-6 ${hotseat ? "md:grid-cols-2" : ""}`}>
+                {panels.map((p) => (
+                  <LawyerPanel
+                    key={p.who}
+                    panel={p}
+                    hotseat={hotseat}
+                    urdu={urdu}
+                    support={support}
+                    speech={speechOf[p.who]}
+                    otherListening={listening !== null && listening !== p.who}
+                    draft={drafts[p.who]}
+                    heard={heard[p.who]}
+                    onDraft={(v) => setDrafts((d) => ({ ...d, [p.who]: v }))}
+                    boxRef={(el) => { boxRefs.current[p.who] = el; }}
+                    busy={waiting || finished || timeUp || orderGiven}
+                    sending={turn.isPending}
+                    speaking={speaking}
+                    aiName={aiName}
+                    canObject={canObject}
+                    onBegin={() => beginTalk(p.who)}
+                    onEnd={() => endTalk(p.who)}
+                    onSend={() => submit(p.who)}
+                    onObjection={() => objection(p.who)}
+                  />
+                ))}
+              </div>
+            </section>
 
-                {notices.length > 0 && (
-                  <div className="mt-2 space-y-1.5">
-                    {notices.map((n) => (
-                      <p key={n.key} role={n.tone === "seal" ? "alert" : "status"} data-testid={n.testid}
-                        className={`flex items-start justify-between gap-3 rounded-ds px-3 py-1.5 text-[14px] leading-5 ${TONE[n.tone]}`}>
-                        <span>{n.text}</span>
-                        {n.dismiss && <button onClick={() => { speechA.clearError(); speechB.clearError(); }} className="ds-link shrink-0">Dismiss</button>}
-                      </p>
+            {/* -------------------------------------------------------- side panel */}
+            <aside aria-label="The case" className="space-y-7">
+              <div className="ds-section">
+                <p className="ds-eyebrow mb-2">Progress</p>
+                <p className="ds-body">
+                  {userTurns} {userTurns === 1 ? "answer" : "answers"} · aim for {session.suggested_turns} or more
+                </p>
+                <div className="mt-2 h-2 rounded-full bg-ds-rule" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-label="Answers given">
+                  <div className="h-2 rounded-full bg-ds-ink" style={{ width: `${progressPct}%` }} />
+                </div>
+              </div>
+
+              <div className="ds-section" aria-label="Exhibits">
+                <p className="ds-eyebrow mb-2">Exhibits</p>
+                {exhibits.length ? (
+                  <ul className="space-y-2" data-testid="exhibits">
+                    {exhibits.map((x) => (
+                      <li key={x.letter + x.text} className="flex items-start gap-3 ds-body">
+                        <span className="mt-0.5 inline-flex h-6 min-w-[26px] items-center justify-center rounded-ds-sm bg-ds-ink px-1.5 text-[12px] font-semibold text-white">{x.letter}</span>
+                        <span className="flex items-start gap-1.5"><FileText className="h-4 w-4 mt-1 shrink-0 text-ds-text-2" aria-hidden="true" />{x.text}</span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
+                ) : (
+                  <p className="ds-meta">No exhibits yet. The client has not shown you any papers: ask what she has.</p>
                 )}
+              </div>
 
-                {/* ---------------------------------------------------- talk or type, one panel per lawyer */}
-                <div className={`mt-3 grid gap-3 ${hotseat ? "md:grid-cols-2" : ""}`}>
-                  {panels.map((p) => (
-                    <LawyerPanel
-                      key={p.who}
-                      panel={p}
-                      hotseat={hotseat}
-                      urdu={urdu}
-                      speech={speechOf[p.who]}
-                      otherListening={listening !== null && listening !== p.who}
-                      draft={drafts[p.who]}
-                      heard={heard[p.who]}
-                      onDraft={(v) => setDrafts((d) => ({ ...d, [p.who]: v }))}
-                      boxRef={(el) => { boxRefs.current[p.who] = el; }}
-                      busy={waiting || finished || timeUp || orderGiven}
-                      sending={turn.isPending}
-                      speaking={speaking}
-                      speakerName={stage?.label || aiName}
-                      canObject={canObject}
-                      onBegin={() => beginTalk(p.who)}
-                      onEnd={() => endTalk(p.who)}
-                      onSend={() => submit(p.who)}
-                      onObjection={() => objection(p.who)}
-                    />
-                  ))}
+              {isStudent && !hotseat && (
+                <div className="ds-section">
+                  <p className="ds-eyebrow mb-2">Coach</p>
+                  <button
+                    onClick={() => hint.mutate()}
+                    disabled={waiting || finished || session.hints_used >= session.hint_limit}
+                    className="ds-btn-secondary w-full"
+                  >
+                    <Lightbulb className="h-5 w-5" aria-hidden="true" />
+                    Coach hint ({Math.max(0, session.hint_limit - session.hints_used)} left)
+                  </button>
+                  <p className="ds-meta mt-2">A hint points to a technique. It never gives the answer. Hints are in English.</p>
                 </div>
-              </section>
-            </div>
+              )}
 
-            {/* -------------------------------------------------------- right: tabs */}
-            <aside aria-label="The case" className="min-w-0 lg:sticky lg:top-3 lg:self-start">
-              <SideTabs tabs={tabs} footer={sideFooter} />
+              <div className="ds-section">
+                <p className="ds-eyebrow mb-2">The case</p>
+                <ul className="space-y-2 ds-body list-disc pl-5">
+                  {sc.case_file.facts.map((f) => (
+                    <li key={f}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="ds-section">
+                <p className="ds-eyebrow mb-2">Your goals</p>
+                <ul className="space-y-1 ds-body list-disc pl-5">
+                  {sc.learning_goals.map((g) => (
+                    <li key={g}>{g}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <p className="flex items-start gap-2 ds-meta">
+                <TriangleAlert className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
+                <span>{sc.review_status}. The AI plays from a file of invented facts and does not look up the law yet.{sc.mode !== "client_interview" && " The court reader is a scripted announcer, not the AI."}</span>
+              </p>
             </aside>
           </div>
         </div>
@@ -743,122 +744,121 @@ export default function SessionPage() {
   );
 }
 
-// One lawyer's controls, in one compact row: the push-to-talk button, the editable box, Objection and Send.
+// One lawyer's controls: the big push-to-talk button, the editable box and Send.
 function LawyerPanel({
-  panel, hotseat, urdu, speech, otherListening, draft, heard, onDraft, boxRef, busy, sending, speaking, speakerName,
+  panel, hotseat, urdu, support, speech, otherListening, draft, heard, onDraft, boxRef, busy, sending, speaking, aiName,
   canObject, onBegin, onEnd, onSend, onObjection,
 }) {
   const micOff = !speech.supported || busy || otherListening || speech.busy;
-  const status = !speech.supported
-    ? "Microphone not available"
-    : speech.busy
-      ? "Transcribing on the server…"
-      : speech.listening
-        ? "Listening… let go when you finish"
-        : speaking
-          ? `${speakerName} is speaking. Hold to interrupt.`
-          : otherListening ? "The other lawyer is speaking" : `Hold to talk (${urdu ? "Urdu" : "English"}) or hold Space`;
   return (
-    <div className={hotseat ? "rounded-ds border border-ds-rule p-3 bg-ds-sheet/60" : ""} data-panel={panel.who}>
+    <div className={hotseat ? "rounded-ds border border-ds-rule p-4 bg-ds-sheet/60" : ""} data-panel={panel.who}>
       {hotseat && (
         <p className="ds-h4 mb-1">
           {panel.title} <span className="ds-meta font-normal">{panel.sub}</span>
         </p>
       )}
-      <div className="flex items-start gap-3">
-        <div className="flex w-[104px] shrink-0 flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          disabled={micOff}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            onBegin();
+          }}
+          onPointerUp={onEnd}
+          onPointerCancel={onEnd}
+          onKeyDown={(e) => {
+            if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+              e.preventDefault();
+              onBegin();
+            }
+          }}
+          onKeyUp={(e) => {
+            if (e.key === " " || e.key === "Enter") {
+              e.preventDefault();
+              onEnd();
+            }
+          }}
+          aria-pressed={speech.listening}
+          aria-label={`Hold to talk${hotseat ? ` as ${panel.title}` : ""} in ${urdu ? "Urdu" : "English"}`}
+          className={`relative ${hotseat ? "h-20 w-20" : "h-24 w-24"} rounded-full flex items-center justify-center text-white select-none touch-none
+            transition-colors focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ds-ink
+            disabled:bg-ds-disabled disabled:text-ds-text-2 disabled:cursor-not-allowed ${
+            speech.listening ? "bg-ds-seal" : "bg-ds-ink hover:bg-ds-ink-2"
+          }`}
+        >
+          {speech.listening && <span className="absolute inset-0 rounded-full border-4 border-ds-seal/40 animate-ping" aria-hidden="true" />}
+          {speech.busy ? <Loader2 className="h-10 w-10 animate-spin" aria-hidden="true" /> : speech.supported ? <Mic className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" /> : <MicOff className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" />}
+        </button>
+        <p className="ds-meta text-center" role="status">
+          {!speech.supported
+            ? "Microphone not available"
+            : speech.busy
+              ? "Transcribing on the server…"
+              : speech.listening
+              ? "Listening… let go when you finish"
+              : speaking
+                ? `${aiName} is speaking. Hold to talk and interrupt.`
+                : otherListening ? "The other lawyer is speaking" : `Hold to talk (${urdu ? "Urdu" : "English"}), or hold Space`}
+        </p>
+        {speech.listening && (
+          <>
+            <p className="ds-body text-center max-w-prose" dir={urdu ? "rtl" : "ltr"} lang={urdu ? "ur" : "en"} data-testid="interim">
+              {speech.interim || "…"}
+            </p>
+            <button type="button" onClick={onEnd} className="ds-btn-secondary !min-h-[40px] !px-4">
+              Done speaking
+            </button>
+          </>
+        )}
+      </div>
+
+      <form
+        className="mt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSend();
+        }}
+      >
+        <label htmlFor={`typed-answer-${panel.who}`} className="ds-label">
+          {heard ? "What I heard: check it, edit it if needed, then press Send" : hotseat ? `${panel.title}: type, or use the microphone and check the words here` : "Your answer: type, or use the microphone and check the words here"}
+        </label>
+        <textarea
+          id={`typed-answer-${panel.who}`}
+          ref={boxRef}
+          value={draft}
+          onChange={(e) => onDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              onSend();
+            }
+          }}
+          rows={2}
+          maxLength={1500}
+          dir={urdu || isUrdu(draft) ? "rtl" : "ltr"}
+          lang={urdu ? "ur" : "en"}
+          placeholder={urdu ? "اپنا جواب یہاں لکھیں" : "Press Enter to send. Courtroom answers are short."}
+          disabled={busy}
+          className={`ds-input py-3 min-h-[72px] resize-y ${urdu || isUrdu(draft) ? "ds-urdu-input" : ""} ${heard ? "border-ds-seal" : ""}`}
+        />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            disabled={micOff}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.currentTarget.setPointerCapture?.(e.pointerId);
-              onBegin();
-            }}
-            onPointerUp={onEnd}
-            onPointerCancel={onEnd}
-            onKeyDown={(e) => {
-              if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-                e.preventDefault();
-                onBegin();
-              }
-            }}
-            onKeyUp={(e) => {
-              if (e.key === " " || e.key === "Enter") {
-                e.preventDefault();
-                onEnd();
-              }
-            }}
-            aria-pressed={speech.listening}
-            aria-label={`Hold to talk${hotseat ? ` as ${panel.title}` : ""} in ${urdu ? "Urdu" : "English"}`}
-            className={`relative h-16 w-16 rounded-full flex items-center justify-center text-white select-none touch-none
-              transition-colors focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ds-ink
-              disabled:bg-ds-disabled disabled:text-ds-text-2 disabled:cursor-not-allowed ${
-              speech.listening ? "bg-ds-seal" : "bg-ds-ink hover:bg-ds-ink-2"
-            }`}
+            onClick={onObjection}
+            disabled={busy || !canObject}
+            title={canObject ? "Object to what was just said, then give the ground" : "Objections are made before a judge: use a hearing scenario"}
+            className="ds-btn-secondary !min-h-[44px]"
           >
-            {speech.listening && <span className="absolute inset-0 rounded-full border-4 border-ds-seal/40 animate-ping" aria-hidden="true" />}
-            {speech.busy ? <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" /> : speech.supported ? <Mic className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" /> : <MicOff className="h-7 w-7" strokeWidth={1.6} aria-hidden="true" />}
+            <GavelIcon className="h-5 w-5" aria-hidden="true" /> Objection
           </button>
-          <p className="text-center text-[12px] leading-4 text-ds-text-2" role="status">{status}</p>
+          <button type="submit" disabled={!draft.trim() || busy} className="ds-btn-primary">
+            {sending && <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />}
+            Send{hotseat ? ` as ${panel.title}` : ""}
+          </button>
         </div>
-
-        <form
-          className="min-w-0 flex-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSend();
-          }}
-        >
-          {speech.listening && (
-            <div className="mb-1 flex items-center justify-between gap-3">
-              <p className="ds-body min-w-0 truncate" dir={urdu ? "rtl" : "ltr"} lang={urdu ? "ur" : "en"} data-testid="interim">
-                {speech.interim || "…"}
-              </p>
-              <button type="button" onClick={onEnd} className="ds-btn-secondary !min-h-[32px] !px-3 shrink-0">Done speaking</button>
-            </div>
-          )}
-          <label htmlFor={`typed-answer-${panel.who}`} className="sr-only">
-            {heard ? "What I heard: check it, edit it if needed, then press Send" : "Your answer: type, or use the microphone and check the words here"}
-          </label>
-          <div className="flex items-stretch gap-2">
-            <textarea
-            id={`typed-answer-${panel.who}`}
-            ref={boxRef}
-            value={draft}
-            onChange={(e) => onDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                onSend();
-              }
-            }}
-            rows={2}
-            maxLength={1500}
-            dir={urdu || isUrdu(draft) ? "rtl" : "ltr"}
-            lang={urdu ? "ur" : "en"}
-            placeholder={heard ? "What I heard: check it, edit it, then press Send" : urdu ? "اپنا جواب یہاں لکھیں" : hotseat ? `${panel.title}: type, or use the microphone` : "Your answer: type or use the microphone. Enter sends."}
-            disabled={busy}
-            className={`ds-input py-2 min-h-[76px] flex-1 resize-none ${urdu || isUrdu(draft) ? "ds-urdu-input" : ""} ${heard ? "border-ds-seal" : ""}`}
-          />
-            <div className="flex w-[104px] shrink-0 flex-col gap-2">
-              <button
-                type="button"
-                onClick={onObjection}
-                disabled={busy || !canObject}
-                title={canObject ? "Object to what was just said, then give the ground" : "Objections are made before a judge: use a hearing scenario"}
-                className="ds-btn-secondary !min-h-[34px] !px-2"
-              >
-                <GavelIcon className="h-4 w-4" aria-hidden="true" /> Objection
-              </button>
-              <button type="submit" disabled={!draft.trim() || busy} className="ds-btn-primary !min-h-[34px] !px-2">
-                {sending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                Send{hotseat ? ` ${panel.who.toUpperCase()}` : ""}
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
+      </form>
     </div>
   );
 }
@@ -888,9 +888,10 @@ function TurnBubble({ turn, label, hotseat }) {
         <p
           className={`ds-body whitespace-pre-wrap ${rtl ? "ds-urdu" : ""}`}
           style={mine ? { color: "inherit" } : undefined}
-          {...dirProps(turn.text)}
+          dir={rtl ? "rtl" : undefined}
+          lang={rtl ? "ur" : undefined}
         >
-          <Mixed text={turn.text} />
+          {turn.text}
         </p>
       </div>
     </div>

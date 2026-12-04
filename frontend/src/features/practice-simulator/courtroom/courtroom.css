@@ -200,8 +200,7 @@
   vertical-align: middle;
 }
 .court-subtitle .court-idle { opacity: 0.55; font-style: italic; }
-.court-subtitle .ds-urdu.ds-urdu { line-height: 2.1; display: inline; unicode-bidi: isolate; }
-.court-subtitle { min-height: 4.6cqw; }
+.court-subtitle .ds-urdu.ds-urdu { line-height: 2.1; display: inline; }
 
 /* The strip above the room holds its name and the clock. It is part of the layout (not laid over
    the picture), so it can never overlap the bench or a seat. */
