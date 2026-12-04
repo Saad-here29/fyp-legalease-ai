@@ -31,11 +31,12 @@ router = APIRouter()
     response_model=ResearchIndexStats,
     summary="Size of the searchable library (passages and source statutes)",
 )
-def index_stats():
-    # Public: two counts, shown on the (logged-out) landing page as well
-    # as the Research page, plus scraping freshness (counts and dates only;
-    # cached, and never fails the endpoint). Declared before GET /{entry_id}
-    # so "stats" isn't parsed as an id.
+def index_stats(_user: CurrentUser):
+    # Signed-in users only (Dec 2026 security pass; it was public for the
+    # landing page, which now shows a fixed figure when signed out): library
+    # counts plus scraping freshness (counts and dates only; cached, and
+    # never fails the endpoint). Declared before GET /{entry_id} so "stats"
+    # isn't parsed as an id.
     from app.db.session import SessionLocal
     from app.scraping.stats import cached_scrape_updates
     try:

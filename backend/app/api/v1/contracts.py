@@ -2,12 +2,13 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.ai import prompt_guard
 from app.core.rate_limit import limit
 from app.db.session import get_db
+from app.middlewares.audit import write_audit
 from app.middlewares.auth import CurrentUser
 from app.models.contract import Contract
 from app.schemas.contracts import (
@@ -22,6 +23,13 @@ from app.schemas.contracts import (
 from app.services.contract_service import ContractService
 
 router = APIRouter()
+
+
+def _audit(db: Session, request: Request, user, action: str, contract_id: uuid.UUID, **values) -> None:
+    """One activity-log row per contract action (SEC-04), committed on its own."""
+    write_audit(db, user_id=user.id, action=action, entity_type="contract", entity_id=contract_id,
+                new_values=values or None, request=request)
+    db.commit()
 
 
 def _to_detail(contract: Contract) -> ContractDetail:
@@ -54,12 +62,15 @@ def list_contracts(user: CurrentUser, db: Session = Depends(get_db)):
 def draft_contract(
     payload: ContractDraftRequest,
     user: CurrentUser,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     for key, value in payload.fields.items():
         prompt_guard.check_user_input(value, f"contract field {key}")
     prompt_guard.check_user_input(payload.title, "contract title")
     contract = ContractService(db).draft(payload, user)
+    _audit(db, request, user, "CONTRACT_DRAFTED", contract.id,
+           contract_type=contract.contract_type, case_id=str(contract.case_id) if contract.case_id else None)
     return _to_detail(contract)
 
 
@@ -100,9 +111,12 @@ def edit_contract(
     contract_id: uuid.UUID,
     payload: ContractEditRequest,
     user: CurrentUser,
+    request: Request,
     db: Session = Depends(get_db),
 ):
-    return ContractService(db).edit(contract_id, payload.content, user)
+    version = ContractService(db).edit(contract_id, payload.content, user)
+    _audit(db, request, user, "CONTRACT_EDITED", contract_id, version_number=version.version_number)
+    return version
 
 
 @router.post(
@@ -113,12 +127,16 @@ def edit_contract(
 def check_compliance(
     contract_id: uuid.UUID,
     user: CurrentUser,
+    request: Request,
     payload: ContractCheckComplianceRequest | None = None,
     db: Session = Depends(get_db),
 ):
     version = ContractService(db).check_compliance(
         contract_id, user, payload.version_number if payload else None
     )
+    _audit(db, request, user, "CONTRACT_COMPLIANCE_CHECKED", contract_id,
+           version_number=version.version_number,
+           all_passed=bool((version.compliance_result or {}).get("all_passed")))
     result = version.compliance_result
     return ComplianceCheckResponse(
         contract_id=version.contract_id,

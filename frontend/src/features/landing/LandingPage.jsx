@@ -6,6 +6,7 @@ import Wordmark from "@/components/common/Wordmark";
 import { ArchOutlines } from "@/components/common/ArchPattern";
 import { ROUTES } from "@/constants";
 import { researchApi } from "@/features/legal-research/api";
+import { useAuthStore } from "@/store/authStore";
 
 // Public landing page — design system v1, per docs/architecture/design_reference page 3.
 // Every claim must match the product as built: the library is federal
@@ -27,7 +28,11 @@ const NAV = [
 ];
 
 export default function LandingPage() {
-  const { data: stats } = useQuery({ queryKey: ["research-stats"], queryFn: researchApi.stats, staleTime: Infinity });
+  // /research/stats needs a login (Dec 2026 security pass): signed-out visitors see the fixed figure.
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: stats } = useQuery({
+    queryKey: ["research-stats"], queryFn: researchApi.stats, staleTime: Infinity, enabled: isAuthenticated,
+  });
   const statutes = stats?.documents ? stats.documents.toLocaleString() : "900";
 
   return (

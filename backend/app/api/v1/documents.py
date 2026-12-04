@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -33,6 +33,7 @@ from app.core.exceptions import (
 from app.core.logging import logger
 from app.core.rate_limit import limit
 from app.db.session import SessionLocal, get_db
+from app.middlewares.audit import write_audit
 from app.middlewares.auth import CurrentUser
 from app.models.document import Document, DocumentAnalysis
 from app.models.enums import DocumentType, FileType
@@ -147,6 +148,7 @@ def upload_document(
     case_id: uuid.UUID | None = Form(default=None),
     document_type: DocumentType = Form(default=DocumentType.OTHER),
     user: CurrentUser = None,  # type: ignore[assignment]
+    request: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
 ):
     upload_dir = Path(settings.UPLOAD_DIR)
@@ -201,6 +203,12 @@ def upload_document(
             extracted_text=extracted or None,
         )
         db.add(doc)
+        db.flush()
+        write_audit(db, user_id=user.id, action="DOCUMENT_UPLOADED", entity_type="document", entity_id=doc.id,
+                    new_values={"file_type": file_type.value, "size_bytes": total,
+                                "case_id": str(case_id) if case_id else None,
+                                "encrypted": file_crypto.is_encrypted(storage_path)},
+                    request=request)
         db.commit()
         db.refresh(doc)
     except BaseException:
@@ -234,6 +242,7 @@ def attach_to_case(
     document_id: uuid.UUID,
     payload: AttachToCaseRequest,
     user: CurrentUser,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     from app.services.case_service import CaseService
@@ -246,6 +255,8 @@ def attach_to_case(
     # Reuse CaseService.get for the RBAC check (lawyer must own the case)
     case = CaseService(db).get(payload.case_id, user)
     doc.case_id = case.id
+    write_audit(db, user_id=user.id, action="DOCUMENT_ATTACHED", entity_type="document", entity_id=doc.id,
+                new_values={"case_id": str(case.id)}, request=request)
     db.commit()
     db.refresh(doc)
 
@@ -308,6 +319,7 @@ def analyze_document(
     document_id: uuid.UUID,
     user: CurrentUser,
     request_db: Session = Depends(get_db),
+    request: Request = None,  # type: ignore[assignment]  # last: tests call this positionally
 ):
     """Split into three phases so no DB session is held open across the
     slow, synchronous call to the LLM. Supabase's connection pooler will
@@ -403,6 +415,10 @@ def analyze_document(
             db.add(analysis)
         doc.summary_text = summary_text
         doc.updated_at = datetime.now(UTC)
+        write_audit(db, user_id=user.id, action="DOCUMENT_ANALYSED", entity_type="document", entity_id=doc.id,
+                    new_values={"ner_available": ner_result.available, "reasoning": bool(reasoning_extra),
+                                "review_points": len(risks)},
+                    request=request)
         db.commit()
 
     return DocumentAnalysisResult(

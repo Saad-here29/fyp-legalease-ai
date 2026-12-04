@@ -384,10 +384,10 @@ def test_scraped_laws_and_judgments_in_the_knowledge_base(built, authed, monkeyp
     assert "original_file" not in detail and "file_sha256" not in detail
 
 
-def test_research_sources_line_reads_the_log(built, client, monkeypatch):
+def test_research_sources_line_reads_the_log(built, authed, monkeypatch):
     monkeypatch.setattr(settings, "SCRAPED_V2", True)
     monkeypatch.setattr(embeddings, "build_or_load", lambda *a: 0)
-    upd = client.get(f"{API}/research/stats").json()["updates"]
+    upd = authed.get(f"{API}/research/stats").json()["updates"]
     assert upd["available"] is True and upd["searchable"] is True
     assert {s["name"] for s in upd["sources"]} == {"Khyber Pakhtunkhwa Code", "Federal Shariat Court"}
     assert upd["new"] == 2 and upd["last_checked"]
