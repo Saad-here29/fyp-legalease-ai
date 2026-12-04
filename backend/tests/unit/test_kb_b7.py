@@ -8,7 +8,7 @@ from app.ai.citation_check import check_citations
 from app.core.config import settings
 from app.kb import catalog, exact_lookup
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "storage" / "kb" / "records"
 HAS_RECORDS = RECORDS.exists() and any(RECORDS.glob("*.jsonl"))
 INDEXES = (ROOT / "storage" / "faiss" / "legal_corpus.faiss").exists() and \

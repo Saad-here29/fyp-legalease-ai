@@ -152,7 +152,7 @@ def test_validate_catches_problems():
     assert any("missing" in e for e in validate({k: v for k, v in rec.items() if k != "year"}))
 
 
-RECORDS = Path(__file__).resolve().parents[3] / "storage" / "kb" / "records"
+RECORDS = Path(__file__).resolve().parents[2] / "storage" / "kb" / "records"
 
 
 @pytest.mark.skipif(not list(RECORDS.glob("*.jsonl")), reason="records not built (scripts/kb/build_records.py)")

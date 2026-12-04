@@ -1,6 +1,6 @@
 """Regenerate the kb-v2 C3 PDF fixtures (small stand-ins for scraped PDFs).
 
-    python app/tests/fixtures/scraping/c3/make_pdfs.py
+    python tests/fixtures/scraping/c3/make_pdfs.py
 
 Real scraped PDFs are 150 KB to 2 MB, so the tests use these: a sectioned
 KP Act, an Act with no sections, garbled text, an image-only scan, a core

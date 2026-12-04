@@ -115,7 +115,7 @@ def test_lexical_only_match_needs_the_minimum_cosine(tiny, monkeypatch):
 
 # --------------------------------------------------------------------------- hints (C8 rules)
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 HINTS_FILE = ROOT / "backend" / "storage" / "kb" / "query_hints.json"
 
 

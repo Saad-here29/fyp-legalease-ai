@@ -20,7 +20,7 @@ from app.models.document import Document, DocumentAnalysis
 from app.models.enums import DocumentType, FileType, UserRole
 from app.models.user import User
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 PDF = ROOT / "docs/evaluation/demo/crl_p_187_p_2026/crl.p._187_p_2026.pdf"
 MOCK = (Path(__file__).resolve().parents[1] / "fixtures/reasoning/crl_p_187_mock.json").read_text(encoding="utf-8")
 TEXT = "\n".join(p.get_text() for p in pymupdf.open(PDF))

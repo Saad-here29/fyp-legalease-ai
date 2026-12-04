@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.kb import query_hints
 from app.services import legal_chat_service as chat
 
-HINTS_FILE = Path(__file__).resolve().parents[3] / "storage" / "kb" / "query_hints.json"
+HINTS_FILE = Path(__file__).resolve().parents[2] / "storage" / "kb" / "query_hints.json"
 
 
 @pytest.fixture(autouse=True)

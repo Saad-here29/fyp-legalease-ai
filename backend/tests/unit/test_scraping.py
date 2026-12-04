@@ -17,7 +17,7 @@ from app.scraping.fetcher import USER_AGENT, DisallowedError, Fetcher, LimitReac
 from app.scraping.parse import content_hash, find_pdf_url, normalise_title, parse_listing
 from app.scraping.stats import scrape_updates
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "scraping"
 SOURCES = {s["name"]: s for s in json.loads((ROOT / "scripts/scraping/sources.json").read_text(encoding="utf-8"))}
 

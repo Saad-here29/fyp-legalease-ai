@@ -12,7 +12,7 @@ import pytest
 from app.core.config import settings
 from app.kb import catalog, index_v2
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "kb"))
 
 import build_index_v2_all  # noqa: E402

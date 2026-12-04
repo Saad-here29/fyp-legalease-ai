@@ -211,7 +211,7 @@ def test_inventory_script_end_to_end(tmp_path, monkeypatch):
     import importlib.util
     import sys
     from pathlib import Path
-    root = Path(__file__).resolve().parents[4]
+    root = Path(__file__).resolve().parents[3]
     spec = importlib.util.spec_from_file_location("inv", root / "scripts" / "kb" / "inventory_judgments.py")
     inv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(inv)

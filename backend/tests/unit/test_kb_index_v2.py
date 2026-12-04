@@ -91,7 +91,7 @@ def test_chunk_rule_with_the_real_tokenizer():
         assert len(tok(c["text"])["input_ids"]) <= 128           # with the model's special tokens
 
 
-BUILT = Path(__file__).resolve().parents[3] / settings.KB_V2_METADATA_PATH
+BUILT = Path(__file__).resolve().parents[2] / settings.KB_V2_METADATA_PATH
 
 
 @pytest.mark.skipif(not BUILT.exists(), reason="faiss_v2 not built (scripts/kb/build_index_v2.py)")

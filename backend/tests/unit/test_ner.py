@@ -237,7 +237,7 @@ def test_missing_weights_marks_unavailable(monkeypatch, tmp_path):
 
 # ---- real model (skipped without weights) ---------------------------------
 
-_WEIGHTS = Path(__file__).resolve().parents[3] / "storage" / "models" / "legal_ner"
+_WEIGHTS = Path(__file__).resolve().parents[2] / "storage" / "models" / "legal_ner"
 
 
 @pytest.fixture(scope="module")
