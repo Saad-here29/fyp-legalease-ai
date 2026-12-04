@@ -3,6 +3,8 @@ typed override attempts are refused before any model call, user and
 document text reach the model inside delimiters, and every system prompt
 carries the guard rule. No real model is called."""
 
+import contextlib
+
 import pytest
 
 from app.ai import prompt_guard
@@ -122,10 +124,9 @@ def test_chat_compose_wraps_every_user_turn(mock_client):
     history = [{"role": "user", "content": "first"}, {"role": "assistant", "content": "answer"},
                {"role": "user", "content": "second"}]
     passages = [{"text": "Section 6. Polygamy.", "source": "MFLO", "source_type": "statute"}]
-    try:
+    # The citation check may reject the mock's "ok"; only the prompt matters here.
+    with contextlib.suppress(Exception):
         compose_answer(client, passages, history, "en")
-    except Exception:  # noqa: BLE001 — the citation check may reject "ok"; only the prompt matters
-        pass
     sent = rec.calls[0]["history"]
     assert sent[0]["content"] == prompt_guard.user_text("first")
     assert sent[1]["content"] == "answer"                    # the model's own turns are not wrapped

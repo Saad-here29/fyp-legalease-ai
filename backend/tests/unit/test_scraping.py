@@ -298,17 +298,18 @@ def test_stats_endpoint_is_additive(client, monkeypatch):
     from types import SimpleNamespace
 
     from app.api.v1 import research as research_router
-    from app.main import app
     from app.middlewares.auth import get_current_user
     from app.scraping import stats as stats_mod
     monkeypatch.setattr(research_router.embeddings, "index_stats", lambda: {"chunks": 53739, "documents": 900})
     monkeypatch.setattr(stats_mod, "_cache", {"at": 0.0, "value": None})
     assert client.get("/api/v1/research/stats").status_code == 401      # login needed (Dec 2026)
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="u1", role="student")
+    # client.app, not app.main.app: test_api_docs.py reloads app.main, so the
+    # imported name can be a different app object from the one the client drives.
+    client.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="u1", role="student")
     try:
         r = client.get("/api/v1/research/stats")
     finally:
-        app.dependency_overrides.pop(get_current_user, None)
+        client.app.dependency_overrides.pop(get_current_user, None)
     assert r.status_code == 200
     body = r.json()
     assert body["chunks"] == 53739 and body["documents"] == 900   # unchanged fields
