@@ -33,7 +33,7 @@ from app.core.exceptions import AIServiceUnavailable, NotAuthorized, NotFound, V
 from app.core.logging import logger
 from app.models.enums import UserRole
 from app.models.user import User
-from app.simulator import catalogue, glossary_ur, grounding, hearing, prompts, scoring
+from app.simulator import case_brief, catalogue, glossary_ur, grounding, hearing, prompts, scoring
 from app.simulator.errors import (
     FeedbackInvalid,
     SessionActive,
@@ -41,7 +41,7 @@ from app.simulator.errors import (
     SimulatorBusy,
     TimeLimitReached,
 )
-from app.simulator.models import SimSession, SimTurn, utcnow
+from app.simulator.models import SimCaseBrief, SimSession, SimTurn, utcnow
 
 HINT_LIMIT = 5
 COACH_CONTEXT_MESSAGES = 6
@@ -176,7 +176,18 @@ class SimulatorService:
         sess = self.db.get(SimSession, session_id)
         if sess is None or sess.user_id != str(self.user.id):
             raise NotFound("Session not found.", hint="Start a session from the scenario library.")
+        if sess.format == "hearing" and case_brief.is_case_hearing(sess.scenario_id):
+            self._load_case_hearing(sess.scenario_id.removeprefix("case-"))
         return sess
+
+    def _load_case_hearing(self, case_id: str) -> dict[str, Any]:
+        """Put a real case's hearing (from its cached brief) in hearing.py's registry. NotFound if no brief."""
+        row = self.db.get(SimCaseBrief, case_id)
+        if row is None:
+            raise NotFound("This case has no hearing brief yet.", hint="Build the brief first.")
+        h = case_brief.to_hearing(row.case_info, row.brief, row.my_side)
+        hearing.register(h)
+        return h
 
     def _turns(self, session_id: str) -> list[SimTurn]:
         return list(self.db.scalars(
@@ -458,6 +469,80 @@ class SimulatorService:
         from app.simulator import case_sources
         return case_sources.list_cases(self.flavour)
 
+    # ------------------------------------------------------------ a real case's hearing brief
+
+    def _require_lawyer(self) -> None:
+        if self.user.role != UserRole.LAWYER:
+            raise NotAuthorized("Practising a real case is for the case's assigned lawyer.",
+                                hint="Students can use the ready-made scenarios.")
+
+    def _brief_view(self, c: case_brief.CaseInput, row: SimCaseBrief, cached: bool) -> dict[str, Any]:
+        return {
+            "case_id": row.case_id, "hearing_id": case_brief.hearing_id(row.case_id), "my_side": row.my_side,
+            "notes": row.notes, "brief": row.brief, "cached": cached, "created_at": _iso(row.created_at),
+            "documents_used": row.case_info.get("documents_used", []),
+            "missing_documents": case_brief.missing_documents(c.case_type, c.documents),
+            "case_type": c.case_type, "disclaimer": case_brief.DISCLAIMER,
+        }
+
+    def build_case_brief(self, c: case_brief.CaseInput, my_side: str, notes: str = "",
+                         refresh: bool = False) -> dict[str, Any]:
+        """The hearing brief of a real case: from the cache when nothing changed, else ONE model call.
+        The caller has already checked that the user is the case's assigned lawyer."""
+        self._require_lawyer()
+        if not case_brief.is_family(c.case_type):
+            raise ValidationFailed(message="The simulator practises family cases only.",
+                                   hint="Divorce, maintenance, custody and inheritance cases can be practised.")
+        my_side = case_brief.check_side(my_side)
+        notes = re.sub(r"[ \t]+", " ", notes or "").strip()[:case_brief.MAX_NOTES_CHARS]
+        passages = case_brief.retrieve_laws(c.case_type, c, notes)
+        digest = case_brief.inputs_hash(c, my_side, notes, passages)
+        row = self.db.get(SimCaseBrief, c.case_id)
+        if row is not None and not refresh and row.inputs_hash == digest and row.lawyer_id == str(self.user.id):
+            return self._brief_view(c, row, cached=True)
+
+        prompt, used = case_brief.build_prompt(c, my_side, notes, passages)
+        ai = get_ai_client()
+        if not getattr(ai, "enabled", True):
+            raise SimulatorBusy(message="The AI service is not set up.",
+                                hint="Add GROQ_API_KEY to backend/.env and restart the backend.")
+        try:
+            raw = ai.complete_json(prompt, case_brief.BRIEF_SYSTEM, max_tokens=case_brief.BRIEF_MAX_TOKENS,
+                                   temperature=0.2, reasoning_effort="low")
+        except RateLimitedError as e:
+            raise SimulatorBusy() from e
+        except AIServiceUnavailable as e:
+            logger.warning(f"Case brief call failed: {e.message} ({e.hint})")
+            raise SimulatorBusy() from e
+        brief = case_brief.normalise(raw, passages)        # raises BriefInvalid: nothing is cached
+        info = {"case_id": c.case_id, "title": c.title, "case_type": c.case_type, "case_number": c.case_number,
+                "court": c.court, "petitioner": c.petitioner, "respondent": c.respondent, "documents_used": used}
+        if row is None:
+            row = SimCaseBrief(case_id=c.case_id)
+            self.db.add(row)
+        row.lawyer_id, row.my_side, row.notes, row.inputs_hash = str(self.user.id), my_side, notes, digest
+        row.case_info, row.brief, row.created_at = info, brief, utcnow()
+        self.db.commit()
+        hearing.register(case_brief.to_hearing(info, brief, my_side))
+        return self._brief_view(c, row, cached=False)
+
+    def get_case_brief(self, c: case_brief.CaseInput) -> dict[str, Any]:
+        self._require_lawyer()
+        row = self.db.get(SimCaseBrief, c.case_id)
+        if row is None or row.lawyer_id != str(self.user.id):
+            raise NotFound("This case has no hearing brief yet.", hint="Press 'Build the brief'.")
+        return self._brief_view(c, row, cached=True)
+
+    def start_case_hearing(self, c: case_brief.CaseInput, stage: str = "called", witness_id: str | None = None,
+                           strictness: str | None = None, language: str = "en") -> dict[str, Any]:
+        """Start the courtroom from the case's brief; the user acts for the side chosen in the brief."""
+        self._require_lawyer()
+        row = self.db.get(SimCaseBrief, c.case_id)
+        if row is None or row.lawyer_id != str(self.user.id):
+            raise NotFound("This case has no hearing brief yet.", hint="Build the brief first.")
+        h = self._load_case_hearing(c.case_id)
+        return self._open_hearing(h, case_brief.side_letter(row.my_side), stage, witness_id, strictness, language)
+
     def _script(self, sess: SimSession, lines: list[dict[str, str]], next_idx: int) -> list[SimTurn]:
         """Save scripted lines (the reader, the opposing counsel's opening, the judge's calls): no model call."""
         out = []
@@ -467,8 +552,15 @@ class SimulatorService:
 
     def start_hearing(self, hearing_id: str, side: str, stage: str = "called", witness_id: str | None = None,
                       strictness: str | None = None, language: str = "en") -> dict[str, Any]:
+        if case_brief.is_case_hearing(hearing_id):
+            # A real case's hearing starts only through POST /simulator/case-briefs/{id}/start, which
+            # checks that the user is the case's assigned lawyer.
+            raise NotFound("Hearing not found.", hint="Pick a case from My cases.")
+        return self._open_hearing(hearing.get(hearing_id), side, stage, witness_id, strictness, language)
+
+    def _open_hearing(self, h: dict[str, Any], side: str, stage: str = "called", witness_id: str | None = None,
+                      strictness: str | None = None, language: str = "en") -> dict[str, Any]:
         language = self._check_language(language)
-        h = hearing.get(hearing_id)
         if side not in hearing.SIDES:
             raise ValidationFailed(message="Pick a side: a or b.", hint="Choose whom you act for.")
         if stage not in hearing.START_STAGES:
@@ -477,7 +569,7 @@ class SimulatorService:
         if strictness is not None and strictness not in hearing.STRICTNESS:
             raise ValidationFailed(message="Strictness must be gentle, standard or strict.", hint="Choose the judge's style.")
         if stage == "witnesses":
-            witness_id = witness_id or h["witnesses"][0]["id"]
+            witness_id = witness_id or (h["witnesses"][0]["id"] if h["witnesses"] else hearing.PARTY_WITNESS)
             hearing.witness_of(h, side, witness_id)
         else:
             witness_id = None

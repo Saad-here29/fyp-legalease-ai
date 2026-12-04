@@ -278,8 +278,14 @@ def build_feedback_prompt(scenario: dict[str, Any], flavour: str, language: str,
                  f"Weak spots this lawyer should expect: {' | '.join(opp['weak_spots'])}\n")
     else:
         guide = (f"Expected issues: {' | '.join(ep['issues_to_raise'])}\n"
-                 f"Expected questions: {' | '.join(ep['questions_to_ask'])}\n"
-                 f"Laws the user might cite (unchecked list): {' | '.join(ep['laws_to_cite'])}\n")
+                 f"Expected questions: {' | '.join(ep['questions_to_ask'])}\n")
+        if scenario.get("authorities"):
+            # A real case: the laws retrieved for its brief are the measure of legal accuracy.
+            laws = "\n".join(f"- {a['citation']}: {a['text'][:300]}" for a in scenario["authorities"])
+            guide += ("Applicable law from the case brief (judge legal_accuracy against these; a law the user "
+                      f"cites that is not here is not wrong by itself, but say it was not checked):\n{laws}\n")
+        else:
+            guide += f"Laws the user might cite (unchecked list): {' | '.join(ep['laws_to_cite'])}\n"
     return (
         f"Scenario: {scenario['title']} ({scenario['mode'].replace('_', ' ')}, {scenario['difficulty']}). "
         f"The user played: {user_role or scenario['user_role']}. The AI played: {scenario['ai_role']}. "

@@ -13,12 +13,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.ai import prompt_guard
-from app.core.exceptions import ValidationFailed
+from app.core.exceptions import NotAuthorized, NotFound, ValidationFailed
 from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
+from app.models.case import Case
+from app.models.document import Document
+from app.models.enums import UserRole
 from app.models.user import User
-from app.simulator import stt, tts
+from app.simulator import case_brief, stt, tts
 from app.simulator.db import get_sim_db
 from app.simulator.service import SimulatorService
 
@@ -74,6 +77,69 @@ class TurnRequest(BaseModel):
     # protects the server from a huge body.
     text: str = Field(max_length=20_000)
     participant: Literal["a", "b"] | None = None        # two-lawyer mode: who is speaking
+
+
+class CaseBriefRequest(BaseModel):
+    case_id: uuid.UUID
+    my_side: Literal["petitioner", "respondent"] = "petitioner"
+    notes: str = Field("", max_length=case_brief.MAX_NOTES_CHARS)
+    refresh: bool = False
+
+
+class CaseHearingRequest(BaseModel):
+    stage: Literal["called", "my_response", "witnesses", "final_arguments"] = "called"
+    witness_id: str | None = Field(None, max_length=20)
+    strictness: Literal["gentle", "standard", "strict"] | None = None
+    language: Literal["en", "ur"] = "en"
+
+
+def _case_input(case_id: uuid.UUID, user: User, request_db: Session) -> case_brief.CaseInput:
+    """The case as plain data, for its ASSIGNED lawyer only. Anyone else: 403 (not a lawyer) or 404
+    (a lawyer, but not this case's), so a case id reveals nothing. The main-database session is
+    closed before any model call."""
+    try:
+        if user.role != UserRole.LAWYER:
+            raise NotAuthorized("Practising a real case is for the case's assigned lawyer.",
+                                hint="Students can use the ready-made scenarios.")
+        case = request_db.get(Case, case_id)
+        if case is None or case.assigned_lawyer_id != user.id:
+            raise NotFound("Case not found.", hint="Open one of your own cases.")
+        docs = (request_db.query(Document).filter(Document.case_id == case.id)
+                .order_by(Document.created_at).all())
+        return case_brief.CaseInput(
+            case_id=str(case.id), title=case.title, case_type=getattr(case.case_type, "value", str(case.case_type)),
+            description=case.description or "", case_number=case.case_number or "", court=case.court_code or "",
+            petitioner=case.petitioner or "", respondent=case.respondent or "",
+            filing_date=case.filing_date.isoformat() if case.filing_date else "",
+            next_hearing_date=case.next_hearing_date.isoformat() if case.next_hearing_date else "",
+            status=getattr(case.status, "value", str(case.status)),
+            documents=[{"id": str(d.id), "file_name": d.file_name, "text": d.extracted_text or ""} for d in docs],
+        )
+    finally:
+        request_db.close()
+
+
+@router.post("/case-briefs", summary="Hearing brief from one of my real family cases (assigned lawyer only); cached",
+             dependencies=[limit("ai")])
+def build_case_brief(payload: CaseBriefRequest, user: CurrentUser, sim_db: SimDb, request_db: Session = Depends(get_db)):
+    prompt_guard.check_user_input(payload.notes, "notes")
+    c = _case_input(payload.case_id, user, request_db)
+    return SimulatorService(sim_db, user).build_case_brief(c, payload.my_side, payload.notes, payload.refresh)
+
+
+@router.get("/case-briefs/{case_id}", summary="The cached hearing brief of my case, with the missing-documents list")
+def get_case_brief(case_id: uuid.UUID, user: CurrentUser, sim_db: SimDb, request_db: Session = Depends(get_db)):
+    c = _case_input(case_id, user, request_db)
+    return SimulatorService(sim_db, user).get_case_brief(c)
+
+
+@router.post("/case-briefs/{case_id}/start", status_code=status.HTTP_201_CREATED,
+             summary="Start the courtroom hearing from my case's brief", dependencies=[limit("ai")])
+def start_case_hearing(case_id: uuid.UUID, payload: CaseHearingRequest, user: CurrentUser, sim_db: SimDb,
+                       request_db: Session = Depends(get_db)):
+    c = _case_input(case_id, user, request_db)
+    return SimulatorService(sim_db, user).start_case_hearing(
+        c, payload.stage, payload.witness_id, payload.strictness, payload.language)
 
 
 @router.get("/scenarios", summary="Family-law scenario catalogue (FR-PS-01), filterable. Mock data: fact sheets never leave the server")

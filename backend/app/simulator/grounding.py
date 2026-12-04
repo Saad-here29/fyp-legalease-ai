@@ -1,9 +1,12 @@
 """GROUNDING HOOK: where the judge and the opposing lawyer will later cite real law.
 
->>> NOT CONNECTED YET. authorities_for() returns an empty list. <<<
+>>> PARTLY CONNECTED. A hearing from a real case's brief (case_brief.py) brings
+the family-law sections retrieved for that case; authorities_for() returns
+those. Ready-made scenarios still get an empty list. <<<
 
-Today the simulator invents no law: the AI is told never to cite a statute or a
-case, and what it says comes only from the scenario's own file and fact sheet.
+For ready-made scenarios the simulator invents no law: the AI is told never to
+cite a statute or a case, and what it says comes only from the scenario's own
+file and fact sheet.
 
 A later "grounded" version will fill this in. The plan, so the place is not
 lost:
@@ -42,6 +45,10 @@ CITING_ROLES = ("judge", "counsel")
 def authorities_for(scenario: dict[str, Any], last_user_text: str) -> list[Authority]:
     """Laws and judgments the judge and the opposing lawyer may cite this turn.
 
-    >>> PLACE FOR THE KNOWLEDGE-BASE CALL (see the module docstring). <<<
+    A hearing built from a REAL case's brief (case_brief.py) carries the family-law sections that
+    were retrieved for that case, and only those are returned. Ready-made scenarios carry none.
+
+    >>> PLACE FOR THE PER-TURN KNOWLEDGE-BASE CALL (see the module docstring). <<<
     """
-    return []
+    return [Authority(kind=a.get("kind", "statute"), citation=a["citation"], text=a["text"])
+            for a in scenario.get("authorities") or [] if a.get("citation") and a.get("text")]

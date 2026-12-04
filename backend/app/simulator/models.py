@@ -47,6 +47,21 @@ class SimSession(SimBase):
     witness_id: Mapped[str | None] = mapped_column(String(20), nullable=True)               # the witness in the box now
 
 
+class SimCaseBrief(SimBase):
+    """The cached hearing brief of a real case (case_brief.py): one per case. Rebuilt only when
+    inputs_hash changes (case fields, document text, notes, side, law passages) or on request."""
+    __tablename__ = "sim_case_briefs"
+
+    case_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    lawyer_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    my_side: Mapped[str] = mapped_column(String(12), nullable=False)             # petitioner | respondent
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    inputs_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    case_info: Mapped[dict] = mapped_column(JSON, nullable=False)                 # the case fields used
+    brief: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class SimTurn(SimBase):
     __tablename__ = "sim_turns"
 

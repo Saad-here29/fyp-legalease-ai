@@ -120,7 +120,19 @@ def all_hearings() -> list[dict[str, Any]]:
     return list(_load()["hearings"])
 
 
+# Hearings made from a real case's brief (case_brief.to_hearing), by id "case-<case id>". The service
+# puts one here when it starts or loads such a session; the record itself lives in the simulator
+# database (SimCaseBrief), so this is only a per-process cache.
+_CASE_HEARINGS: dict[str, dict[str, Any]] = {}
+
+
+def register(h: dict[str, Any]) -> None:
+    _CASE_HEARINGS[h["id"]] = h
+
+
 def get(hearing_id: str) -> dict[str, Any]:
+    if hearing_id in _CASE_HEARINGS:
+        return _CASE_HEARINGS[hearing_id]
     for h in _load()["hearings"]:
         if h["id"] == hearing_id:
             return h
@@ -220,6 +232,8 @@ def as_scenario(h: dict[str, Any], side: str) -> dict[str, Any]:
         "user_sees": ["facts", "evidence", "documents"],
         "fact_sheet": {"facts": hidden, "does_not_know": []},
         "retrieval_hints": h["retrieval_hints"],
+        # A real case's brief carries the laws retrieved for it (grounding.authorities_for reads them).
+        "authorities": h.get("authorities", []),
     }
 
 
@@ -236,6 +250,7 @@ def public_scenario(h: dict[str, Any], side: str, language: str = "en") -> dict[
         "opposing_gender": h["counsel"][other(side)]["gender"],
         "case_file": {"facts": me["account"], "evidence": [], "documents": me["documents"]},
         "review_status": review_status(),
+        "real_case": bool(h.get("real_case")),
     }
 
 
