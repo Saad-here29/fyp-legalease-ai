@@ -8,10 +8,10 @@ passages from Pakistani statutes and judgments via FAISS semantic search.
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.ai import embeddings
-from app.core.rate_limit import limit
+from app.ai import embeddings, prompt_guard
 from app.core.config import settings
 from app.core.logging import logger
+from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.schemas.research import (
@@ -62,6 +62,7 @@ def search(
     user: CurrentUser,  # auth-gated, but no role restriction — all roles search
     db: Session = Depends(get_db),
 ):
+    prompt_guard.check_user_input(payload.query, "research query")
     scope = payload.scope if settings.JUDGMENTS_V2 else "statutes"
     service = ResearchService(db)
     results = [] if scope == "judgments" else service.search(
@@ -113,6 +114,7 @@ def analyze_passage(
     # left a transaction open on this session: close it so no connection
     # sits idle-in-transaction during the LLM call, which Supabase's pooler
     # kills (-> intermittent 500). Phase 2 needs no DB.
+    prompt_guard.check_user_input(payload.user_query, "research query")
     db.close()
     return ResearchService(db).structured_analysis(
         text=payload.text,

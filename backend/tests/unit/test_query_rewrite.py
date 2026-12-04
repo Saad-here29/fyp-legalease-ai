@@ -125,7 +125,9 @@ def test_client_rewrite_prompt_and_temperature(monkeypatch, v2, prompt, temperat
 
     monkeypatch.setattr(c, "_chat_with_provider", fake_provider)
     assert c.rewrite_search_query("q", v2=v2) == "rewritten"
-    assert seen == {"system": prompt, "temperature": temperature,
+    # The prompt-injection guard rule is appended to every system prompt (app/ai/prompt_guard.py).
+    from app.ai.prompt_guard import with_guard
+    assert seen == {"system": with_guard(prompt), "temperature": temperature,
                     "max_tokens": client_mod.REWRITE_MAX_TOKENS}
 
 

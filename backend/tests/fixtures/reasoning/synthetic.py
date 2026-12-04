@@ -59,7 +59,7 @@ def written_statement(words: int = 3800, pdf: bool = True) -> str:
 
 
 def _segment(prompt: str) -> str:
-    m = re.search(r"--- DOCUMENT ---\n(.*)\n--- END ---", prompt, re.S)
+    m = re.search(r"<<<DOCUMENT>>>\n(.*)\n<<<END_DOCUMENT>>>", prompt, re.S)
     return " ".join((m.group(1) if m else prompt).split())          # wrapped lines read as one
 
 

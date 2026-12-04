@@ -18,13 +18,13 @@ the tokens too so Postman / mobile clients can still use them via Bearer.
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.rate_limit import limit
 from app.core.cookies import (
     REFRESH_COOKIE,
     clear_auth_cookies,
     set_auth_cookies,
 )
 from app.core.exceptions import NotAuthenticated
+from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.schemas.auth import (

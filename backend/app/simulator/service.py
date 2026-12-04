@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import prompt_guard
 from app.ai.client import RateLimitedError, get_ai_client
 from app.core.config import settings
 from app.core.exceptions import AIServiceUnavailable, NotAuthorized, NotFound, ValidationFailed
@@ -377,6 +378,12 @@ class SimulatorService:
         return msgs
 
     @staticmethod
+    def _marked(messages: list[dict]) -> list[dict]:
+        """The user's lines inside delimiters, for the model only (prompt-injection defence)."""
+        return [{**m, "content": prompt_guard.user_text(m["content"])} if m["role"] == "user" else m
+                for m in messages]
+
+    @staticmethod
     def _older_ai_statements(messages: list[dict], window: int) -> list[str]:
         older = [m["content"] for m in messages[:-window] if m["role"] == "assistant"]
         return [s[:prompts.OLDER_STATEMENT_CHARS] for s in older[-prompts.OLDER_STATEMENTS_MAX:]]
@@ -412,7 +419,7 @@ class SimulatorService:
             hotseat=roles,
             glossary=self._glossary(sess.language, answer),
         )
-        raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+        raw = self._ask(self._marked(messages[-window:]), system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
         speakers = (split_turns(raw, scenario["ai_speaker"])
                     if scenario["mode"] == "oral_argument" and not sess.hotseat
                     else [(scenario["ai_speaker"], raw)])         # two-lawyer mode: the AI is the judge only
@@ -511,7 +518,7 @@ class SimulatorService:
             n_user = 1 + sum(1 for t in mine if t.speaker == "user")
             system = prompts.build_system(wscen, wflavour, language, n_user, answer,
                                           self._older_ai_statements(messages, window), None)
-            raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+            raw = self._ask(self._marked(messages[-window:]), system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
             replies = [("witness", cap_reply(raw, language, "witness"))]
             character = wid
         else:
@@ -521,7 +528,7 @@ class SimulatorService:
                 h, sess.side, sess.stage, sess.strictness or "standard", language, sess.user_turns + 1, answer,
                 self._older_ai_statements(messages, window), turns, grounding.authorities_for(self._scenario(sess), answer),
                 glossary=self._glossary(language, answer))
-            raw = self._ask(messages[-window:], system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+            raw = self._ask(self._marked(messages[-window:]), system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
             replies = [(who, cap_reply(body, language, who)) for who, body in split_turns(raw, "judge")]
             character = None
         replies = [(who, body) for who, body in replies if body]

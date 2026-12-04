@@ -12,8 +12,9 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile,
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.rate_limit import limit
+from app.ai import prompt_guard
 from app.core.exceptions import ValidationFailed
+from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.models.user import User
@@ -123,6 +124,7 @@ def set_language(session_id: uuid.UUID, payload: LanguageRequest, user: SimUser,
 
 @router.post("/sessions/{session_id}/turns", summary="Send your answer; get the AI's reply (FR-PS-02)", dependencies=[limit("ai")])
 def send_turn(session_id: uuid.UUID, payload: TurnRequest, user: SimUser, sim_db: SimDb):
+    prompt_guard.check_user_input(payload.text, "simulator answer")
     return SimulatorService(sim_db, user).send_turn(str(session_id), payload.text, payload.participant)
 
 

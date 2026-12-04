@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.ai import prompt_guard
 from app.core.config import settings
 from app.core.exceptions import AIServiceUnavailable
 from app.core.logging import logger
@@ -255,6 +256,9 @@ class AIClient:
         order.remove(self.provider)
         order.insert(0, self.provider)
 
+        # Every model call carries the delimiter rule (app/ai/prompt_guard.py).
+        system = prompt_guard.with_guard(system)
+
         last_err: AIServiceUnavailable | None = None
         for prov in order:
             if not self._has_provider(prov):
@@ -307,11 +311,11 @@ class AIClient:
         )
         try:
             rewritten = self.chat(
-                [{"role": "user", "content": query}], system=system,
+                [{"role": "user", "content": prompt_guard.user_text(query)}], system=system,
                 max_tokens=REWRITE_MAX_TOKENS, reasoning_effort=REWRITE_REASONING_EFFORT,
                 temperature=temperature,
             ).strip()
-            return rewritten or query
+            return prompt_guard.strip_markers(rewritten) or query
         except AIServiceUnavailable:
             return query
 
@@ -333,7 +337,7 @@ class AIClient:
                "match, annexures referred to but not numbered or attached, blanks left to fill). No generic "
                "checklist; never say something is missing unless the document really doesn't contain it.\n\n"
                if focus_gaps else "5) Risk flags or missing standard clauses\n\n") +
-            f"Document type hint: {hint}\n\n--- DOCUMENT ---\n{text[:SUMMARY_MAX_CHARS]}"
+            f"Document type hint: {hint}\n\n{prompt_guard.document(text[:SUMMARY_MAX_CHARS])}"
         )
         history = [{"role": "user", "content": prompt}]
         sys_msg = "You are a Pakistani legal analyst. Be precise and concise."
@@ -354,7 +358,8 @@ class AIClient:
         client = self._groq if self.provider == "groq" else self._openai
         model = settings.GROQ_MODEL if self.provider == "groq" else settings.OPENAI_MODEL
         kwargs = {"model": model, "temperature": temperature, "max_tokens": max_tokens,
-                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+                  "messages": [{"role": "system", "content": prompt_guard.with_guard(system)},
+                               {"role": "user", "content": prompt}]}
         if self.provider == "groq" and reasoning_effort:
             kwargs["extra_body"] = {"reasoning_effort": reasoning_effort}
         for json_mode in (True, False):

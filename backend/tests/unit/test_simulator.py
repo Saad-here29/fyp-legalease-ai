@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.ai.client import RateLimitedError
+from app.ai.prompt_guard import user_text
 from app.core.exceptions import AIServiceUnavailable
 from app.core.security import create_access_token, hash_password
 from app.main import app
@@ -277,7 +278,8 @@ def test_turn_saves_both_sides_and_calls_the_model_once(api, fake_ai):
     assert body["user_turns"] == 1
     assert len(fake_ai.chat_calls) == 1
     call = fake_ai.chat_calls[0]
-    assert call["history"][-1] == {"role": "user", "content": "Where were you standing?"}
+    # The user's line reaches the model inside delimiters (prompt-injection defence).
+    assert call["history"][-1] == {"role": "user", "content": user_text("Where were you standing?")}
     assert call["reasoning_effort"] == "low" and call["max_tokens"] <= 600
     assert "Shaheen Bibi" in call["system"] and "FACTS IN FRONT OF YOU" in call["system"]
     assert "I don't remember" in call["system"] and body["ai_turn"]["persona"] == "witness"
@@ -929,8 +931,8 @@ def test_a_two_lawyer_turn_must_say_who_is_speaking_and_one_judge_answers_both(a
     assert a["user_turn"]["participant"] == "a" and b["user_turn"]["participant"] == "b"
     assert [t["persona"] for t in a["ai_turns"] + b["ai_turns"]] == ["judge", "judge"]       # one AI, always the judge
     second = fake_ai.chat_calls[1]["history"]
-    assert second[-1] == {"role": "user", "content": "[Lawyer B] The father can give him more time."}
-    assert {"role": "user", "content": "[Lawyer A] The child is settled with his mother."} in second
+    assert second[-1] == {"role": "user", "content": user_text("[Lawyer B] The father can give him more time.")}
+    assert {"role": "user", "content": user_text("[Lawyer A] The child is settled with his mother.")} in second
     full = client.get(f"/api/v1/simulator/sessions/{sid}", headers=_hdr(u["student"])).json()
     assert [t["participant"] for t in full["turns"] if t["speaker"] == "user"] == ["a", "b"] and full["user_turns"] == 2
 

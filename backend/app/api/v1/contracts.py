@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.ai import prompt_guard
 from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
@@ -55,6 +56,9 @@ def draft_contract(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    for key, value in payload.fields.items():
+        prompt_guard.check_user_input(value, f"contract field {key}")
+    prompt_guard.check_user_input(payload.title, "contract title")
     contract = ContractService(db).draft(payload, user)
     return _to_detail(contract)
 

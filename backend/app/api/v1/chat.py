@@ -13,8 +13,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.core.rate_limit import limit
+from app.ai import prompt_guard
 from app.core.config import settings
+from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.schemas.chat import ChatMessageRead, ChatSessionRead
@@ -100,6 +101,7 @@ def send_message(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    prompt_guard.check_user_input(payload.message, "chat message")
     return LegalChatService(db).send(
         user=user,
         message=payload.message,
