@@ -37,6 +37,7 @@ from app.models.document import Document, DocumentAnalysis
 from app.models.enums import DocumentType, FileType
 from app.schemas.documents import DocumentAnalysisResult, DocumentRead, UploadCapabilities
 from app.services.ocr_service import get_ocr_service, ocr_available
+from app.utils.file_check import check_upload
 
 router = APIRouter()
 
@@ -174,6 +175,10 @@ def upload_document(
                     raise _too_large()
                 sha.update(chunk)
                 out.write(chunk)
+
+        # The bytes must match the extension, and PDFs/DOCX must carry no
+        # active content, before any parser reads the file.
+        check_upload(storage_path, file_type)
 
         # OCR / text extraction
         ocr = get_ocr_service()

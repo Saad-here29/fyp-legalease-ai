@@ -36,8 +36,21 @@ def ocr(monkeypatch, tmp_path):
     return state
 
 
+def _body(name):
+    """Bytes that pass the upload content check for the name's type (the
+    fake extractor decides the text)."""
+    if name.endswith(".png"):
+        return b"\x89PNG\r\n\x1a\n" + b"0" * 16
+    if name.endswith(".pdf"):
+        import pymupdf
+        doc = pymupdf.open()
+        doc.new_page()
+        return doc.tobytes()
+    return b"bytes"
+
+
 def _upload(client, auth, name):
-    r = client.post("/api/v1/documents/upload", headers=auth, files={"file": (name, b"bytes", "application/octet-stream")})
+    r = client.post("/api/v1/documents/upload", headers=auth, files={"file": (name, _body(name), "application/octet-stream")})
     assert r.status_code == 201, r.text
     return r.json()
 
