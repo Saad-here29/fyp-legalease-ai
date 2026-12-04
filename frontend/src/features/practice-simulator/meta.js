@@ -8,6 +8,7 @@ export const TOPIC_LABEL = {
   talaq: "Talaq procedure",
   second_marriage: "Second marriage",
   inheritance: "Inheritance",
+  restitution_conjugal_rights: "Restitution of conjugal rights",
 };
 
 export const DIFFICULTY_LABEL = { easy: "Easy", medium: "Medium", hard: "Hard" };

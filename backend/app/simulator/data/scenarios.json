@@ -2132,6 +2132,1238 @@
         "orphaned grandchildren share succession muslim family laws",
         "mutation challenge inheritance"
       ]
+    },
+    {
+      "id": "fam-khula-pretrial-argument",
+      "title": "Khula at the pre-trial: reconciliation has failed",
+      "topic": "khula_dissolution",
+      "mode": "oral_argument",
+      "difficulty": "medium",
+      "summary": "Argue for the wife at the pre-trial hearing of a khula suit. Reconciliation has failed; the husband's counsel asks the court to hold the decree until all gifts and the full dower are returned.",
+      "user_role": "Counsel for the wife (plaintiff)",
+      "opposing_role": "Counsel for the husband (defendant)",
+      "opposing_gender": "m",
+      "ai_role": "Family Court Judge Saima Rauf, who also speaks for the husband's counsel",
+      "ai_speaker": "judge",
+      "ai_gender": "f",
+      "opening_line": "Counsel, the court has tried to reconcile the parties and the attempt has failed. What order do you ask for today?",
+      "opening_line_ur": "وکیل صاحب، عدالت نے فریقین میں صلح کی کوشش کی جو ناکام رہی۔ آج آپ کس حکم کی استدعا کرتی ہیں؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts",
+        "evidence",
+        "documents"
+      ],
+      "case_file": {
+        "facts": [
+          "Rabia and Faisal married four years ago. Rabia has filed a suit for dissolution of marriage by khula.",
+          "The court held the pre-trial under section 10 of the Family Courts Act; both parties attended and reconciliation failed.",
+          "The nikah nama records a dower of Rs. 200,000: Rs. 50,000 paid at the nikah, Rs. 150,000 deferred."
+        ],
+        "evidence": [
+          "Nikah nama",
+          "Order sheet of the pre-trial hearing"
+        ],
+        "documents": [
+          "Plaint for dissolution of marriage by khula",
+          "Written statement of the husband"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "Reconciliation at the pre-trial failed; both parties said so in court."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "The husband asks that the decree wait until gifts and the whole dower are returned."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "Of the dower, only Rs. 50,000 was actually received by the wife at the time of marriage.",
+            "triggers": {
+              "en": [
+                "dower",
+                "haq mehr",
+                "mehr",
+                "received",
+                "paid at the nikah",
+                "prompt"
+              ],
+              "ur": [
+                "حق مہر",
+                "مہر",
+                "وصول"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "The gifts the husband lists were given by the wife's parents, not by the husband.",
+            "triggers": {
+              "en": [
+                "gifts",
+                "jewellery",
+                "jewelry",
+                "dowry",
+                "articles"
+              ],
+              "ur": [
+                "تحائف",
+                "زیور",
+                "جہیز"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "The wife has lived with her parents for fourteen months.",
+            "triggers": {
+              "en": [
+                "separate",
+                "living apart",
+                "since when",
+                "how long"
+              ],
+              "ur": [
+                "الگ",
+                "کب سے",
+                "والدین"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the husband's income",
+          "what the wife's parents paid for the wedding",
+          "anything not in the file"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says no decree should pass until the wife returns every gift and the whole dower, prompt and deferred.",
+        "argument_points": [
+          "Khula means the wife gives back what she received.",
+          "The decree should wait until the return is complete.",
+          "The deferred dower must also be given up."
+        ],
+        "weak_spots": [
+          "Section 10(4) says the decree passes forthwith once reconciliation fails.",
+          "Only the Haq Mehr received at the time of marriage is restored."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "Reconciliation has failed, so the decree must pass forthwith",
+          "Only the Haq Mehr received at the time of marriage is restored to the husband",
+          "Gifts from the wife's parents are not part of the return"
+        ],
+        "questions_to_ask": [
+          "How much dower did the wife actually receive at the nikah?",
+          "Who gave the gifts the husband lists?"
+        ],
+        "laws_to_cite": [
+          "West Pakistan Family Courts Act, 1964, s.10(3)-(4) and its proviso",
+          "West Pakistan Family Courts Act, 1964, Schedule Part I item 1 (dissolution of marriage including khula)",
+          "Muslim Family Laws Ordinance, 1961, s.8"
+        ]
+      },
+      "learning_goals": [
+        "Use the proviso to section 10(4) precisely",
+        "Separate the dower received from the deferred dower",
+        "Keep the argument short and on the order sought"
+      ],
+      "retrieval_hints": [
+        "khula decree forthwith reconciliation fails restore haq mehr",
+        "pre-trial proceedings family court"
+      ]
+    },
+    {
+      "id": "fam-interim-maintenance-argument",
+      "title": "Interim maintenance: the fourteenth of each month",
+      "topic": "maintenance",
+      "mode": "oral_argument",
+      "difficulty": "medium",
+      "summary": "Ask for interim maintenance for a wife and a two-year-old daughter while the maintenance suit is pending. The husband's counsel says the suit should be decided first.",
+      "user_role": "Counsel for the wife and child (plaintiffs)",
+      "opposing_role": "Counsel for the husband (defendant)",
+      "opposing_gender": "m",
+      "ai_role": "Family Court Judge Arshad Mehmood, who also speaks for the husband's counsel",
+      "ai_speaker": "judge",
+      "ai_gender": "m",
+      "opening_line": "Counsel, can the parties settle the monthly amount between themselves? If not, you have applied for interim maintenance. On what basis, and for how much?",
+      "opening_line_ur": "وکیل صاحب، کیا فریقین ماہانہ رقم آپس میں طے کر سکتے ہیں؟ ورنہ آپ نے عبوری خرچہ نان و نفقہ کی درخواست دی ہے۔ کس بنیاد پر اور کتنی رقم کے لیے؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts",
+        "evidence",
+        "documents"
+      ],
+      "case_file": {
+        "facts": [
+          "Nadia and her daughter Eman (2) live with Nadia's mother. Nadia's husband Usman has paid nothing for eleven months.",
+          "Nadia has filed a suit for maintenance for herself and Eman. Evidence has not started.",
+          "Usman works as a pharmacist in a private hospital."
+        ],
+        "evidence": [
+          "Eman's birth certificate",
+          "Pharmacy receipts for Eman's medicine"
+        ],
+        "documents": [
+          "Plaint for maintenance",
+          "Application for interim maintenance"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "The suit for maintenance is pending; evidence has not started."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "The husband has paid nothing for eleven months."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "The husband's salary slip, filed with his written statement, shows Rs. 140,000 a month.",
+            "triggers": {
+              "en": [
+                "income",
+                "salary",
+                "earn",
+                "pay slip",
+                "means"
+              ],
+              "ur": [
+                "آمدن",
+                "تنخواہ",
+                "کماتا"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "The child needs medicine costing about Rs. 6,000 a month.",
+            "triggers": {
+              "en": [
+                "medicine",
+                "medical",
+                "health",
+                "doctor",
+                "expenses"
+              ],
+              "ur": [
+                "دوا",
+                "علاج",
+                "اخراجات"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "The husband's counsel has asked for adjournments at three earlier hearings.",
+            "triggers": {
+              "en": [
+                "adjourn",
+                "delay",
+                "earlier hearings",
+                "time",
+                "postpone"
+              ],
+              "ur": [
+                "التوا",
+                "تاخیر",
+                "پچھلی پیشی"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the husband's other property",
+          "the child's future school fees",
+          "anything not in the file"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says no money should be ordered until the suit is tried and his income is proved.",
+        "argument_points": [
+          "Interim orders before evidence are unfair.",
+          "The wife left the house of her own will.",
+          "The amount claimed is too high."
+        ],
+        "weak_spots": [
+          "Section 17A allows an interim order at any stage.",
+          "His own salary slip is on the file."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "The court may order interim maintenance at any stage",
+          "Payment by the fourteenth of each month",
+          "The consequence of default: the defence may be struck off"
+        ],
+        "questions_to_ask": [
+          "What does the husband's own salary slip show?",
+          "What are the child's monthly needs?"
+        ],
+        "laws_to_cite": [
+          "West Pakistan Family Courts Act, 1964, s.17A",
+          "West Pakistan Family Courts Act, 1964, Schedule Part I item 3 (maintenance)",
+          "Muslim Family Laws Ordinance, 1961, s.9"
+        ]
+      },
+      "learning_goals": [
+        "Ask for a specific monthly figure tied to the facts",
+        "Use section 17A, including the default consequence",
+        "Answer the 'wait for evidence' point"
+      ],
+      "retrieval_hints": [
+        "interim maintenance fourteenth of each month strike off defence",
+        "maintenance wife child family court"
+      ]
+    },
+    {
+      "id": "fam-dower-demand-interview",
+      "title": "Client interview: dower 'on demand' and dowry articles",
+      "topic": "dower_dowry",
+      "mode": "client_interview",
+      "difficulty": "easy",
+      "summary": "Interview a client whose husband refuses to pay her dower because the nikah nama says nothing about when it is payable, and who wants her dowry articles back.",
+      "user_role": "Advocate for the wife",
+      "ai_role": "Sadia, the client",
+      "ai_speaker": "client",
+      "ai_gender": "f",
+      "opening_line": "Assalam-o-Alaikum. My husband says I can only get my mehr if he divorces me. Is that true?",
+      "opening_line_ur": "السلام علیکم۔ میرے شوہر کہتے ہیں کہ مہر صرف طلاق کی صورت میں ملے گا۔ کیا یہ درست ہے؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts"
+      ],
+      "case_file": {
+        "facts": [
+          "Sadia married Kashif three years ago. She now lives with her brother.",
+          "She says the nikah nama gives a dower of Rs. 300,000."
+        ],
+        "evidence": [
+          "Nikah nama",
+          "List of dowry articles signed at the rukhsati"
+        ],
+        "documents": [
+          "Copy of the nikah nama"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "My husband refuses to pay my mehr."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "My dowry furniture and jewellery are still in his house."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "The nikah nama columns for prompt and deferred dower were left blank; only the total of Rs. 300,000 is written.",
+            "triggers": {
+              "en": [
+                "nikah nama",
+                "column",
+                "prompt",
+                "deferred",
+                "written",
+                "mode of payment"
+              ],
+              "ur": [
+                "نکاح نامہ",
+                "معجل",
+                "مؤجل",
+                "خانہ"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "I asked him for the mehr in writing in March; he replied by SMS refusing.",
+            "triggers": {
+              "en": [
+                "demand",
+                "asked",
+                "message",
+                "notice",
+                "in writing"
+              ],
+              "ur": [
+                "مطالبہ",
+                "پیغام",
+                "تحریری"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "The list of dowry articles was signed by his father at the rukhsati.",
+            "triggers": {
+              "en": [
+                "list",
+                "signed",
+                "dowry",
+                "furniture",
+                "jewellery",
+                "articles"
+              ],
+              "ur": [
+                "فہرست",
+                "دستخط",
+                "جہیز",
+                "زیور"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the value of each dowry article today",
+          "her husband's bank details",
+          "anything not in her own account"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says dower is due only on divorce or death.",
+        "argument_points": [
+          "Nobody pays mehr while the marriage lasts.",
+          "The furniture is used by the family."
+        ],
+        "weak_spots": [
+          "Section 10 makes the whole dower payable on demand when the mode is not specified.",
+          "Dowry vests absolutely in the bride."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "Whether the nikah nama specifies the mode of payment",
+          "Proof of the demand",
+          "Dowry and bridal gifts belong to the bride"
+        ],
+        "questions_to_ask": [
+          "What exactly does the nikah nama say about prompt and deferred dower?",
+          "Have you demanded the dower, and how?",
+          "Who signed the list of dowry articles?"
+        ],
+        "laws_to_cite": [
+          "Muslim Family Laws Ordinance, 1961, s.10",
+          "Dowry and Bridal Gifts (Restriction) Act, 1976, s.5",
+          "West Pakistan Family Courts Act, 1964, Schedule Part I items 2, 8 and 9"
+        ]
+      },
+      "learning_goals": [
+        "Ask for the nikah nama details before advising",
+        "Find out whether a demand was made",
+        "Explain the next step in plain words"
+      ],
+      "retrieval_hints": [
+        "dower payable on demand mode of payment not specified",
+        "dowry vest absolutely in the bride"
+      ]
+    },
+    {
+      "id": "fam-custody-return-argument",
+      "title": "Return of a removed child: section 25",
+      "topic": "custody_guardianship",
+      "mode": "oral_argument",
+      "difficulty": "hard",
+      "summary": "The father took a five-year-old girl from her mother after a weekend visit and kept her. Argue for the mother's application for the child's return.",
+      "user_role": "Counsel for the mother (petitioner)",
+      "opposing_role": "Counsel for the father (respondent)",
+      "opposing_gender": "m",
+      "ai_role": "Guardian Judge Tahir Abbas, who also speaks for the father's counsel",
+      "ai_speaker": "judge",
+      "ai_gender": "m",
+      "opening_line": "Counsel, can the parents settle where the child lives for now? If not, the child is with her father. Why should the court order her return before the guardianship case is decided?",
+      "opening_line_ur": "وکیل صاحب، کیا والدین فی الحال بچی کی رہائش آپس میں طے کر سکتے ہیں؟ ورنہ بچی والد کے پاس ہے۔ گارڈین شپ کیس کے فیصلے سے پہلے عدالت اس کی واپسی کا حکم کیوں دے؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts",
+        "evidence",
+        "documents"
+      ],
+      "case_file": {
+        "facts": [
+          "Aleena (5) lived with her mother Hina since the parents separated three years ago.",
+          "After an agreed weekend visit, the father Bilal did not return her and enrolled her in a school near his house.",
+          "Hina was earlier declared Aleena's guardian of the person by the Guardian Court."
+        ],
+        "evidence": [
+          "Earlier guardianship order",
+          "Visit schedule agreed in writing"
+        ],
+        "documents": [
+          "Application under section 25, Guardians and Wards Act",
+          "Reply of the father"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "The mother holds an earlier order declaring her guardian of the child's person."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "The father kept the child after a weekend visit."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "The child has asthma and her inhaler stayed at the mother's house.",
+            "triggers": {
+              "en": [
+                "health",
+                "medical",
+                "illness",
+                "asthma",
+                "medicine",
+                "welfare"
+              ],
+              "ur": [
+                "صحت",
+                "بیماری",
+                "دوا"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "The father works night shifts; his sister looks after the child at night.",
+            "triggers": {
+              "en": [
+                "who looks after",
+                "night",
+                "work",
+                "shift",
+                "care"
+              ],
+              "ur": [
+                "رات",
+                "دیکھ بھال",
+                "ڈیوٹی"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "The written visit schedule says the child returns every Sunday by 6 p.m.",
+            "triggers": {
+              "en": [
+                "schedule",
+                "agreement",
+                "sunday",
+                "visit",
+                "return time"
+              ],
+              "ur": [
+                "معاہدہ",
+                "ملاقات",
+                "اتوار"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the child's own wishes",
+          "the father's new address",
+          "anything not in the file"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The father says the child is settled in a good school and a father is the natural guardian.",
+        "argument_points": [
+          "The father is the natural guardian.",
+          "The child is now in a better school.",
+          "Moving her again will upset her."
+        ],
+        "weak_spots": [
+          "The mother holds a court order as guardian of the person.",
+          "Residence against the guardian's will does not end guardianship."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "The child was removed from the custody of her declared guardian",
+          "Welfare of the minor: age, sex, health and who cares for her",
+          "Residence with the father against the guardian's will does not end the guardianship"
+        ],
+        "questions_to_ask": [
+          "Who looks after the child at night?",
+          "What did the written visit schedule say about her return?"
+        ],
+        "laws_to_cite": [
+          "Guardians and Wards Act, 1890, s.25(1) and (3)",
+          "Guardians and Wards Act, 1890, s.17",
+          "West Pakistan Family Courts Act, 1964, Schedule Part I item 5"
+        ]
+      },
+      "learning_goals": [
+        "Lead with the existing guardianship order",
+        "Tie every point to the child's welfare",
+        "Offer the father workable visitation"
+      ],
+      "retrieval_hints": [
+        "return of ward removed from custody of guardian",
+        "welfare of minor age sex guardian"
+      ]
+    },
+    {
+      "id": "fam-polygamy-xexam",
+      "title": "Cross-examination: a second marriage without permission",
+      "topic": "second_marriage",
+      "mode": "cross_examination",
+      "difficulty": "hard",
+      "summary": "The wife seeks dissolution because her husband married again. Cross-examine the husband to show he never had the Arbitration Council's written permission.",
+      "user_role": "Counsel for the wife (plaintiff)",
+      "ai_role": "Shahid, the husband (defendant), as a witness",
+      "ai_speaker": "witness",
+      "ai_gender": "m",
+      "opening_line": "I am Shahid. I married again, yes, but my first wife knew about it.",
+      "opening_line_ur": "میں شاہد ہوں۔ جی، میں نے دوسری شادی کی، لیکن میری پہلی بیوی کو اس کا علم تھا۔",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts",
+        "evidence",
+        "documents"
+      ],
+      "case_file": {
+        "facts": [
+          "Amna sues for dissolution of marriage on the ground that her husband Shahid took an additional wife.",
+          "Shahid married a second time in January this year."
+        ],
+        "evidence": [
+          "Nikah nama of the second marriage",
+          "Union Council letter"
+        ],
+        "documents": [
+          "Plaint for dissolution",
+          "Written statement of the husband"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "I married a second time in January."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "My first wife Amna knew I was thinking of marrying again."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "I never applied to the Chairman of the Union Council for permission.",
+            "triggers": {
+              "en": [
+                "permission",
+                "chairman",
+                "union council",
+                "arbitration council",
+                "applied",
+                "application"
+              ],
+              "ur": [
+                "اجازت",
+                "چیئرمین",
+                "یونین کونسل",
+                "ثالثی کونسل"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "Amna never gave her consent in writing.",
+            "triggers": {
+              "en": [
+                "consent",
+                "in writing",
+                "agreed",
+                "signed"
+              ],
+              "ur": [
+                "رضامندی",
+                "تحریری",
+                "دستخط"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "The second nikah nama leaves the column about permission for a further marriage blank.",
+            "triggers": {
+              "en": [
+                "nikah nama",
+                "column",
+                "second nikah",
+                "registered"
+              ],
+              "ur": [
+                "نکاح نامہ",
+                "خانہ",
+                "دوسرا نکاح"
+              ]
+            }
+          },
+          {
+            "id": 6,
+            "visibility": "hidden",
+            "text": "Amna's dower of Rs. 100,000 is still unpaid.",
+            "triggers": {
+              "en": [
+                "dower",
+                "mehr",
+                "haq mehr",
+                "unpaid"
+              ],
+              "ur": [
+                "مہر",
+                "حق مہر",
+                "ادا"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the law on permission",
+          "what the Union Council records show",
+          "anything not in his own account"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says his first wife knew, so no permission was needed.",
+        "argument_points": [
+          "Knowledge of the first wife is enough.",
+          "The second marriage is valid in religion."
+        ],
+        "weak_spots": [
+          "Section 6(1) needs the previous written permission of the Arbitration Council.",
+          "He never applied."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "No previous written permission of the Arbitration Council",
+          "No application to the Chairman",
+          "Consequence: the entire dower becomes payable immediately"
+        ],
+        "questions_to_ask": [
+          "Did you apply to the Chairman for permission?",
+          "Do you have any written permission?",
+          "Did your wife consent in writing?"
+        ],
+        "laws_to_cite": [
+          "Muslim Family Laws Ordinance, 1961, s.6(1), (2) and (5)",
+          "Dissolution of Muslim Marriages Act, 1939, s.2(iia)"
+        ]
+      },
+      "learning_goals": [
+        "Ask short, closed questions",
+        "Get the admission about permission first",
+        "Do not argue with the witness"
+      ],
+      "retrieval_hints": [
+        "polygamy previous permission in writing arbitration council",
+        "additional wife in contravention dissolution"
+      ]
+    },
+    {
+      "id": "fam-restitution-argument",
+      "title": "Restitution of conjugal rights: the wife's defence",
+      "topic": "restitution_conjugal_rights",
+      "mode": "oral_argument",
+      "difficulty": "medium",
+      "summary": "The husband sues for restitution of conjugal rights. Argue for the wife, who left after repeated assaults and has her own suit for dissolution pending.",
+      "user_role": "Counsel for the wife (defendant)",
+      "opposing_role": "Counsel for the husband (plaintiff)",
+      "opposing_gender": "f",
+      "ai_role": "Family Court Judge Farhan Qureshi, who also speaks for the husband's counsel",
+      "ai_speaker": "judge",
+      "ai_gender": "m",
+      "opening_line": "Counsel, is there any chance the spouses can reconcile? The husband asks that his wife return to the marital home. Why should the court not order it?",
+      "opening_line_ur": "وکیل صاحب، کیا میاں بیوی میں صلح کا کوئی امکان ہے؟ شوہر چاہتا ہے کہ بیوی گھر واپس آئے۔ عدالت یہ حکم کیوں نہ دے؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts",
+        "evidence",
+        "documents"
+      ],
+      "case_file": {
+        "facts": [
+          "Zahid sues his wife Sana for restitution of conjugal rights.",
+          "Sana left the marital home eight months ago and has filed her own suit for dissolution of marriage on the ground of cruelty.",
+          "The two suits are before the same Family Court."
+        ],
+        "evidence": [
+          "Medico-legal certificate",
+          "Complaint to the police"
+        ],
+        "documents": [
+          "Plaint for restitution of conjugal rights",
+          "Written statement of the wife",
+          "Plaint for dissolution"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "The wife left the marital home eight months ago."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "She has her own suit for dissolution on the ground of cruelty."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "A medico-legal certificate records bruises on the wife's arms on the day she left.",
+            "triggers": {
+              "en": [
+                "medical",
+                "injury",
+                "certificate",
+                "bruises",
+                "assault",
+                "proof"
+              ],
+              "ur": [
+                "میڈیکل",
+                "زخم",
+                "سرٹیفکیٹ",
+                "مار پیٹ"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "The husband sold the wife's gold bangles without asking her.",
+            "triggers": {
+              "en": [
+                "property",
+                "jewellery",
+                "gold",
+                "sold",
+                "belongings"
+              ],
+              "ur": [
+                "زیور",
+                "سونا",
+                "بیچ",
+                "سامان"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "The wife says she is willing to attend the reconciliation hearing.",
+            "triggers": {
+              "en": [
+                "reconciliation",
+                "compromise",
+                "settle",
+                "talk"
+              ],
+              "ur": [
+                "صلح",
+                "مصالحت",
+                "بات چیت"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the husband's plans",
+          "what the neighbours saw",
+          "anything not in the file"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband says the wife left without cause and a wife's place is the marital home.",
+        "argument_points": [
+          "She left without telling him.",
+          "He is willing to keep her well.",
+          "Her dissolution suit is an afterthought."
+        ],
+        "weak_spots": [
+          "A medico-legal certificate supports cruelty.",
+          "He sold her jewellery."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "Cruelty: habitual assault and disposing of her property",
+          "Both suits should be heard together",
+          "Willingness to attend reconciliation without returning to danger"
+        ],
+        "questions_to_ask": [
+          "What does the medico-legal certificate record?",
+          "What happened to the wife's jewellery?"
+        ],
+        "laws_to_cite": [
+          "West Pakistan Family Courts Act, 1964, Schedule Part I item 4 (restitution of conjugal rights)",
+          "Dissolution of Muslim Marriages Act, 1939, s.2(viii)(a) and (d)",
+          "West Pakistan Family Courts Act, 1964, s.10(3)"
+        ]
+      },
+      "learning_goals": [
+        "Answer the restitution claim with the cruelty facts",
+        "Cite the exact clauses of section 2(viii)",
+        "Stay calm and respectful"
+      ],
+      "retrieval_hints": [
+        "restitution of conjugal rights family court",
+        "cruelty habitually assaults disposes of her property"
+      ]
+    },
+    {
+      "id": "fam-cruelty-interview",
+      "title": "Client interview: dissolution on the ground of cruelty",
+      "topic": "khula_dissolution",
+      "mode": "client_interview",
+      "difficulty": "medium",
+      "summary": "A client wants to end her marriage but does not want to give up her dower. Find the facts that could support a decree for cruelty instead of khula.",
+      "user_role": "Advocate for the wife",
+      "ai_role": "Farah, the client",
+      "ai_speaker": "client",
+      "ai_gender": "f",
+      "opening_line": "I cannot live with him any more. Someone told me I must return my mehr if I ask for khula. Is there another way?",
+      "opening_line_ur": "میں اب ان کے ساتھ نہیں رہ سکتی۔ کسی نے کہا کہ خلع لوں تو مہر واپس کرنا ہوگا۔ کیا کوئی اور راستہ ہے؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts"
+      ],
+      "case_file": {
+        "facts": [
+          "Farah has been married to Imran for six years. They have no children.",
+          "She is living with her sister."
+        ],
+        "evidence": [
+          "Hospital record",
+          "WhatsApp messages"
+        ],
+        "documents": [
+          "Copy of the nikah nama"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "I want to end my marriage."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "I do not want to lose my mehr."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "He has hit me many times; once I was treated in hospital for a fractured wrist.",
+            "triggers": {
+              "en": [
+                "hit",
+                "beat",
+                "violence",
+                "assault",
+                "hurt",
+                "hospital",
+                "injury"
+              ],
+              "ur": [
+                "مارا",
+                "تشدد",
+                "زخم",
+                "ہسپتال"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "He stopped me from visiting my parents and took my phone for months.",
+            "triggers": {
+              "en": [
+                "parents",
+                "visit",
+                "phone",
+                "stop you",
+                "allowed",
+                "control"
+              ],
+              "ur": [
+                "والدین",
+                "فون",
+                "روکا",
+                "اجازت"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "He rented out the shop my father gave me and keeps the rent.",
+            "triggers": {
+              "en": [
+                "property",
+                "shop",
+                "rent",
+                "money",
+                "your own"
+              ],
+              "ur": [
+                "دکان",
+                "کرایہ",
+                "جائیداد"
+              ]
+            }
+          },
+          {
+            "id": 6,
+            "visibility": "hidden",
+            "text": "He stopped me from offering prayers at the mosque with my sister.",
+            "triggers": {
+              "en": [
+                "religion",
+                "prayer",
+                "mosque",
+                "worship",
+                "religious"
+              ],
+              "ur": [
+                "نماز",
+                "مسجد",
+                "عبادت"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the exact date of every incident",
+          "his income",
+          "anything not in her own life"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The husband will say these are ordinary quarrels and she left on her own.",
+        "argument_points": [
+          "Every marriage has quarrels.",
+          "She never complained to anyone."
+        ],
+        "weak_spots": [
+          "A hospital record of the fracture.",
+          "He keeps the rent of her shop."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "Habitual assault or cruelty of conduct",
+          "Disposing of her property or preventing her rights over it",
+          "Obstructing her religious practice",
+          "The difference between khula and a decree on a fault ground"
+        ],
+        "questions_to_ask": [
+          "Has he ever hurt you, and is there a record?",
+          "Who controls your own property?",
+          "Has he stopped you from practising your religion?"
+        ],
+        "laws_to_cite": [
+          "Dissolution of Muslim Marriages Act, 1939, s.2(viii)(a), (d) and (e)",
+          "Dissolution of Muslim Marriages Act, 1939, s.2(ix)",
+          "West Pakistan Family Courts Act, 1964, s.10(4) proviso"
+        ]
+      },
+      "learning_goals": [
+        "Ask open questions first, then specific ones",
+        "Map each fact to a clause of section 2(viii)",
+        "Explain the dower consequence of khula versus a fault ground"
+      ],
+      "retrieval_hints": [
+        "dissolution cruelty habitually assaults religious practice property",
+        "khula restore haq mehr"
+      ]
+    },
+    {
+      "id": "fam-orphaned-grandchild-argument",
+      "title": "Inheritance: the children of a son who died first",
+      "topic": "inheritance",
+      "mode": "oral_argument",
+      "difficulty": "hard",
+      "summary": "Argue for two children whose father died before their grandfather. Their uncles say grandchildren of a predeceased son inherit nothing.",
+      "user_role": "Counsel for the grandchildren (plaintiffs)",
+      "opposing_role": "Counsel for the uncles (defendants)",
+      "opposing_gender": "m",
+      "ai_role": "Civil Judge Mehreen Akhtar, who also speaks for the uncles' counsel",
+      "ai_speaker": "judge",
+      "ai_gender": "f",
+      "opening_line": "Counsel, can the family settle the shares among themselves? If not: the plaintiffs' father died before the grandfather. On what basis do they claim a share?",
+      "opening_line_ur": "وکیل صاحب، کیا خاندان حصے آپس میں طے کر سکتا ہے؟ ورنہ: مدعیان کے والد دادا سے پہلے فوت ہو گئے تھے۔ وہ کس بنیاد پر حصہ مانگتے ہیں؟",
+      "time_limit_minutes": 8,
+      "user_sees": [
+        "facts",
+        "evidence",
+        "documents"
+      ],
+      "case_file": {
+        "facts": [
+          "Haji Rafiq died last year leaving a house and agricultural land. He had three sons.",
+          "His eldest son Tariq died two years before him, leaving a son (12) and a daughter (9).",
+          "The two surviving sons had the inheritance mutation entered in their names only."
+        ],
+        "evidence": [
+          "Death certificates",
+          "Family registration certificate",
+          "Mutation entry"
+        ],
+        "documents": [
+          "Suit for declaration and partition",
+          "Written statement of the uncles"
+        ]
+      },
+      "fact_sheet": {
+        "facts": [
+          {
+            "id": 1,
+            "visibility": "public",
+            "text": "Tariq died before his father Haji Rafiq."
+          },
+          {
+            "id": 2,
+            "visibility": "public",
+            "text": "The mutation lists only the two surviving sons."
+          },
+          {
+            "id": 3,
+            "visibility": "hidden",
+            "text": "The family registration certificate lists Tariq's two children.",
+            "triggers": {
+              "en": [
+                "family registration",
+                "nadra",
+                "frc",
+                "children",
+                "heirs",
+                "record"
+              ],
+              "ur": [
+                "نادرا",
+                "فیملی رجسٹریشن",
+                "ورثا"
+              ]
+            }
+          },
+          {
+            "id": 4,
+            "visibility": "hidden",
+            "text": "The uncles were told about Tariq's children before the mutation was entered.",
+            "triggers": {
+              "en": [
+                "knew",
+                "knowledge",
+                "told",
+                "mutation",
+                "aware"
+              ],
+              "ur": [
+                "علم",
+                "انتقال",
+                "بتایا"
+              ]
+            }
+          },
+          {
+            "id": 5,
+            "visibility": "hidden",
+            "text": "Haji Rafiq left no will.",
+            "triggers": {
+              "en": [
+                "will",
+                "wasiyat",
+                "gift",
+                "hiba"
+              ],
+              "ur": [
+                "وصیت",
+                "ہبہ"
+              ]
+            }
+          }
+        ],
+        "does_not_know": [
+          "the value of the land",
+          "who farms the land now",
+          "anything not in the file"
+        ]
+      },
+      "opposing_theory": {
+        "theory": "The uncles say a predeceased son's children are excluded by the nearer heirs.",
+        "argument_points": [
+          "The nearer heir excludes the more remote.",
+          "The mutation was entered lawfully."
+        ],
+        "weak_spots": [
+          "Section 4(1) gives the children their father's share per stirpes.",
+          "The family registration certificate names them."
+        ]
+      },
+      "expected_points": {
+        "issues_to_raise": [
+          "Section 4(1): children of a predeceased son take the share their father would have taken",
+          "Distribution per stirpes",
+          "The mutation omits lawful heirs"
+        ],
+        "questions_to_ask": [
+          "When did the grandchildren's father die compared with the grandfather?",
+          "What does the family registration certificate show?"
+        ],
+        "laws_to_cite": [
+          "Muslim Family Laws Ordinance, 1961, s.4(1)"
+        ]
+      },
+      "learning_goals": [
+        "State the rule in section 4(1) exactly",
+        "Explain per stirpes in one sentence",
+        "Answer the 'nearer heir' point directly"
+      ],
+      "retrieval_hints": [
+        "succession predeceased son children per stirpes share",
+        "orphaned grandchildren inheritance"
+      ]
     }
   ]
 }

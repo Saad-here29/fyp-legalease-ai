@@ -40,6 +40,7 @@ TOPIC_LABELS = {
     "talaq": "Talaq procedure",
     "second_marriage": "Second marriage",
     "inheritance": "Inheritance",
+    "restitution_conjugal_rights": "Restitution of conjugal rights",
 }
 TOPICS = tuple(TOPIC_LABELS)
 MODE_LABELS = {

@@ -151,9 +151,15 @@ def _say(client, user, sid, text):
 
 # ------------------------------------------------------------------ catalogue (FR-PS-01)
 
-def test_catalogue_has_twelve_family_law_scenarios_in_three_modes():
+NEW_4D = {"fam-khula-pretrial-argument", "fam-interim-maintenance-argument", "fam-dower-demand-interview",
+          "fam-custody-return-argument", "fam-polygamy-xexam", "fam-restitution-argument", "fam-cruelty-interview",
+          "fam-orphaned-grandchild-argument"}
+
+
+def test_catalogue_has_twenty_family_law_scenarios_in_three_modes():
     items = catalogue.all_scenarios()
-    assert len(items) == 12 and len({s["id"] for s in items}) == 12
+    assert len(items) == 20 and len({s["id"] for s in items}) == 20
+    assert NEW_4D <= {s["id"] for s in items}                            # the eight Phase 4D scenarios
     assert set(catalogue.TOPICS) == {s["topic"] for s in items}           # every family-law topic is used
     assert {s["mode"] for s in items} == set(catalogue.MODES)
     assert not {"criminal", "commercial", "civil"} & set(catalogue.TOPICS)
@@ -178,7 +184,7 @@ def test_every_scenario_has_the_structure_for_a_grounded_version():
 
 def test_the_judge_opens_with_an_attempt_at_reconciliation_in_both_languages():
     judges = [s for s in catalogue.all_scenarios() if s["mode"] == "oral_argument"]
-    assert len(judges) == 4 and all(s["ai_speaker"] == "judge" for s in judges)
+    assert len(judges) == 9 and all(s["ai_speaker"] == "judge" for s in judges)
     for s in judges:
         assert any(w in s["opening_line"].lower() for w in ("reconcil", "settle")), s["id"]
         assert any(w in s["opening_line_ur"] for w in ("صلح", "طے")), s["id"]
