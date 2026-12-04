@@ -36,9 +36,25 @@ powershell -ExecutionPolicy Bypass -File scripts\start_demo.ps1 -Safe  # fallbac
 
 Also built: sign-up with an emailed code, login with lockout after 5 failed
 attempts, sign-out that revokes tokens, and role-based dashboards for lawyers,
-clients and students. **Not built:** the Practice Simulator and Notifications.
+clients and students. The **Practice Simulator** (court hearings for students
+and lawyers, in English and Urdu) is built, with ready-made family-law
+scenarios. **Notifications** are not built yet.
 
 ## Architecture
+
+The system is a **layered architecture** with three layers. Dependencies point
+only downward. The full description is in [docs/architecture.md](docs/architecture.md).
+
+1. **Presentation:** `frontend/`, a React 19 + Vite single-page app.
+2. **Application:** `backend/app`, a FastAPI service made of `api` (routers),
+   `middlewares`, `schemas`, `services` (business rules), `ai`, `kb`
+   (retrieval), `simulator`, `scraping`, `utils` and `core` (settings, security).
+3. **Data:** `models`, `repositories`, `db`, the `alembic` migrations and
+   `backend/storage` (indexes, uploads, model files).
+4. The call chain is `api` → `services` → `repositories` → `models`.
+5. A router never touches the database directly, and a repository never calls a service.
+6. AI answers come from `kb` (retrieval) and `ai` (model call, checks).
+7. Data is PostgreSQL for the app and files for the knowledge base.
 
 ```
  Browser ── React 19 + Vite (frontend/) ──HTTP/JSON, cookies──▶ FastAPI (backend/app)
@@ -89,12 +105,13 @@ backend/
     scraping/      law-update scraper: fetch, parse, stage, quarantine, update log
     models/        SQLAlchemy tables
     schemas/       Pydantic request and response models
+    simulator/     Practice Simulator: scenarios, hearings, scoring, voices
     repositories/  data access for users
     middlewares/   current user, audit helpers
     core/          settings and feature flags, security, cookies, errors, logging
     db/            engine, sessions, column types
     utils/         email, placeholders
-    tests/         pytest suite: unit/, fixtures/, HTTP tests
+  tests/           pytest suite: unit/, integration/, security/, load/, fixtures/
   alembic/         database migrations
   storage/         (not in git) kb/ (records, judgments, scraped laws, FAISS indexes, vector caches),
                    faiss/ (original index), models/ (NER)
@@ -110,11 +127,10 @@ scripts/
 ai-services/       original corpus builder and the NER training notebook
 data/              raw and processed corpus (not in git; see data/README.md)
 docs/              index in docs/README.md
+  architecture.md  the layered architecture on one page
   architecture/    ARCHITECTURE.md, system overview, KB spec, scraping, schema, API, design, diagrams
   evaluation/      test plan, question sets and results (c8/, chat_quality/), reports, demo document
   runbooks/        demo runbook and brief, scraping demo, development, deployment
-  archive/         earlier iteration notes and the FYP report PDFs
-_to_review/        files set aside for the team to decide on
 ```
 
 ## Setup
@@ -167,12 +183,48 @@ http://127.0.0.1:8000/docs, in development mode. What to show and say is in
 [docs/runbooks/demo-runbook.md](docs/runbooks/demo-runbook.md) and
 [docs/runbooks/demo-brief.md](docs/runbooks/demo-brief.md).
 
+## Environment variables
+
+Set these in `backend/.env` (copy `backend/.env.example`). Never commit that file.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `SECRET_KEY` | signs login tokens; use a long random value |
+| `GROQ_API_KEY`, `GROQ_MODEL` | the language model (free tier: 8,000 tokens a minute) |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY` | optional fallbacks, only used if Groq is unset or failing |
+| `CORS_ORIGINS` | allowed frontend addresses |
+| `NER_ENABLED`, `NER_MODEL_PATH` | legal NER model; `false` skips entity extraction |
+| `TESSERACT_CMD`, `TESSERACT_LANG` | OCR for scans (optional) |
+| `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` | where uploads go and the size limit |
+| `SMTP_*` | email for sign-up codes |
+| `SIMULATOR_*` | Practice Simulator database, token and voice-cache limits |
+| `KB_V2`, `JUDGMENTS_V2`, `SCRAPED_V2`, `REASONING_V2` | feature flags; off by default, on in `start_demo.ps1` |
+
+The frontend reads only `VITE_API_BASE_URL` and `VITE_API_TIMEOUT_MS` (`frontend/.env`).
+
+## Restoring the data
+
+The legal library and models are too large for Git and are not in the clone.
+Copy them from the team backup:
+
+1. `data.zip` → extract into `data/`, so that `data/raw/statutes/` and `data/raw/qa_eval/` exist.
+2. `ner_model_output.zip` → extract into `backend/storage/models/legal_ner/`.
+3. If `backend/storage/faiss/` and `backend/storage/kb/` are empty, rebuild them:
+   `python scripts/kb/clean_statute_corpus.py`, then
+   `python ai-services/corpus_builder/build_corpus.py` (embedding is slow on a CPU; use a Colab GPU),
+   then `python scripts/kb/build_records.py` and the `scripts/kb/build_index_*.py` scripts.
+   See [data/README.md](data/README.md) and [ai-services/README.md](ai-services/README.md).
+
+Without the data the app still starts, but search, chat grounding and the
+Knowledge Base are empty, and about 20 tests are skipped.
+
 ## Tests
 
 ```powershell
 cd backend
 $env:HF_HUB_OFFLINE = "1"; $env:TRANSFORMERS_OFFLINE = "1"; $env:GROQ_API_KEY = ""
-python -m pytest app/tests        # 679 tests, offline: no AI calls, an in-memory database
+python -m pytest                  # 850 passed, 20 skipped (offline: no AI calls, an in-memory database)
 ruff check app
 
 cd ..\frontend
@@ -190,6 +242,3 @@ npm run build
 
 **Supervisor:** Ms. Fatima Gillani · **Co-supervisor:** Mr. Farrukh Bashir
 
-## Screenshots
-
-*Placeholder: screenshots of the dashboard, AI Chat, Document Analysis and the Knowledge Base page to be added.*

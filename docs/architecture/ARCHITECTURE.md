@@ -16,8 +16,7 @@ LegalEase/
 ├── scripts/        start_demo.ps1, setup.ps1, kb/ (build and evaluate the knowledge base), scraping/ (weekly update)
 ├── ai-services/    original corpus builder and the NER training notebook
 ├── data/           raw and processed corpus, NER training data (local, not in git)
-├── docs/           architecture/, evaluation/, runbooks/, archive/
-└── _to_review/     files set aside for the team to decide on
+├── docs/           architecture/, api/, evaluation/, runbooks/
 ```
 
 `backend/storage/` holds the indexes and models: `kb/` (records, the FAISS indexes, judgments, scraped

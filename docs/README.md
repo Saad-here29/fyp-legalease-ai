@@ -4,6 +4,8 @@ The project overview, setup and how to run it are in the root [README](../README
 
 ## architecture/
 
+The one-page layered architecture is [architecture.md](architecture.md). The API reference is in [api/](api/api-reference.md).
+
 | Doc | Purpose |
 |---|---|
 | [ARCHITECTURE.md](architecture/ARCHITECTURE.md) | One page: components, the chat pipeline step by step, data stores, feature flags |
@@ -11,10 +13,10 @@ The project overview, setup and how to run it are in the root [README](../README
 | [knowledge_base_spec.md](architecture/knowledge_base_spec.md) | Knowledge base design: section records, indexes, judgments, hybrid search, document reasoning, Colab steps (phases B1–C10) |
 | [scraping.md](architecture/scraping.md) | Law-update scraper: sources, staging, quarantine, update log, weekly run |
 | [database-schema.md](architecture/database-schema.md) | Tables, case status rules and migrations |
-| [api-reference.md](architecture/api-reference.md) | Every endpoint, authentication, the error format and status codes |
+| [api-reference.md](api/api-reference.md) | Every endpoint, authentication, the error format and status codes |
 | [retrieval_redesign.md](architecture/retrieval_redesign.md) | The section-based retrieval design that the knowledge base grew from |
 | [corpus_statute_list.md](architecture/corpus_statute_list.md) | Every document in the original statute corpus |
-| [STYLE_GUIDE.md](architecture/STYLE_GUIDE.md) | Design system v1: tokens, type, components (source: `design_reference/`) |
+| [STYLE_GUIDE.md](architecture/STYLE_GUIDE.md) | Design system v1: tokens, type, components (source: the design-system PDF, kept off GitHub) |
 | `diagrams/` | ERD, use case, class, domain, sequence, activity, state and architecture diagrams from the FYP reports |
 | [STRUCTURE_REVIEW.md](architecture/STRUCTURE_REVIEW.md) | How the repository compares with the reference layout, and what was moved (2026-10-08) |
 
@@ -52,22 +54,6 @@ The project overview, setup and how to run it are in the root [README](../README
 | [../data/README.md](../data/README.md) | Corpus sources and how to rebuild them |
 | [../scripts/README.md](../scripts/README.md) | Every script, by folder |
 
-## archive/
+## Not on GitHub
 
-Historical notes kept for reference. They describe earlier states of the project.
-
-| Doc | Purpose |
-|---|---|
-| `fyp-reports/` | FYP proposal, mid-term report and final report (PDF) |
-| [PROJECT_CONTEXT.md](archive/PROJECT_CONTEXT.md) | Working notes for AI coding sessions, as of 2026-10-06 (before kb-v2) |
-| [TIDY_PLAN.md](archive/TIDY_PLAN.md) | The 2026-10-08 docs tidy-up: inventory and decisions |
-| [folder-structure.md](archive/folder-structure.md) | The old folder map (replaced by the README's layout) |
-| [fyp2_mid_gap_report.md](archive/fyp2_mid_gap_report.md) | FYP-2 mid requirements gap report |
-| [kb_v2_comparison_2026-10-06_b6.md](archive/kb_v2_comparison_2026-10-06_b6.md) | Search comparison after phase B6 |
-| [kb_v2_comparison_2026-10-07_b7.md](archive/kb_v2_comparison_2026-10-07_b7.md) | Search comparison after phase B7 |
-| [retrieval_statute_chunking.md](archive/retrieval_statute_chunking.md) | Which statutes split into sections (before kb-v2) |
-| [strict_grounding_comparison_2026-10-06.md](archive/strict_grounding_comparison_2026-10-06.md) | Strict grounding: old vs new answers |
-| [scraping_demo.md](archive/scraping_demo.md) | Demo for the old `scraping` branch |
-| [scraping_merge_checklist.md](archive/scraping_merge_checklist.md) | Merge checklist for the old `scraping` branch |
-
-Files set aside for the team to decide on are in [`../_to_review/`](../_to_review/README.md).
+Screenshots, demo audio, the FYP report PDFs, the design-system PDF and older iteration notes were removed from the repository in the cleanup. The team keeps them in a local backup archive. Some older documents still mention them by name.
