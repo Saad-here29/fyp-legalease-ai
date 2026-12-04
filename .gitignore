@@ -133,3 +133,18 @@ _private/
 
 # Practice Simulator launcher: the windows it opened (scripts/start_simulator.ps1)
 scripts/.simulator_pids.json
+
+# ===== Internal notes (stay on this machine) =====
+docs/internal/
+
+# ===== Local-only material (kept on disk, not on GitHub) =====
+docs/demo_screenshots/
+docs/demo_audio/
+docs/archive/
+docs/architecture/design_reference/
+_to_review/
+refernces/
+backend/uploads/
+backend/logs/
+backend/storage/demo/
+.ruff_cache/
