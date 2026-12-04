@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile,
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import limit
 from app.core.exceptions import ValidationFailed
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
@@ -89,18 +90,18 @@ def my_cases(user: SimUser, sim_db: SimDb):
 
 
 @router.post("/hearings/sessions", status_code=status.HTTP_201_CREATED,
-             summary="Start a courtroom hearing: pick the case, your side, the stage, the judge's strictness")
+             summary="Start a courtroom hearing: pick the case, your side, the stage, the judge's strictness", dependencies=[limit("ai")])
 def start_hearing(payload: StartHearingRequest, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).start_hearing(
         payload.hearing_id, payload.side, payload.stage, payload.witness_id, payload.strictness, payload.language)
 
 
-@router.post("/sessions/{session_id}/stage", summary="Move a hearing on: a witness, final arguments, or the judge's order")
+@router.post("/sessions/{session_id}/stage", summary="Move a hearing on: a witness, final arguments, or the judge's order", dependencies=[limit("ai")])
 def advance_stage(session_id: uuid.UUID, payload: StageRequest, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).advance_stage(str(session_id), payload.stage, payload.witness_id)
 
 
-@router.post("/sessions", status_code=status.HTTP_201_CREATED, summary="Start a practice session")
+@router.post("/sessions", status_code=status.HTTP_201_CREATED, summary="Start a practice session", dependencies=[limit("ai")])
 def start_session(payload: StartSessionRequest, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).start_session(payload.scenario_id, payload.language, payload.hotseat)
 
@@ -120,17 +121,17 @@ def set_language(session_id: uuid.UUID, payload: LanguageRequest, user: SimUser,
     return SimulatorService(sim_db, user).set_language(str(session_id), payload.language)
 
 
-@router.post("/sessions/{session_id}/turns", summary="Send your answer; get the AI's reply (FR-PS-02)")
+@router.post("/sessions/{session_id}/turns", summary="Send your answer; get the AI's reply (FR-PS-02)", dependencies=[limit("ai")])
 def send_turn(session_id: uuid.UUID, payload: TurnRequest, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).send_turn(str(session_id), payload.text, payload.participant)
 
 
-@router.post("/sessions/{session_id}/hint", summary="Coach hint (student mode only)")
+@router.post("/sessions/{session_id}/hint", summary="Coach hint (student mode only)", dependencies=[limit("ai")])
 def coach_hint(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).hint(str(session_id))
 
 
-@router.post("/sessions/{session_id}/end", summary="End the session and get the feedback report (FR-PS-03)")
+@router.post("/sessions/{session_id}/end", summary="End the session and get the feedback report (FR-PS-03)", dependencies=[limit("ai")])
 def end_session(session_id: uuid.UUID, user: SimUser, sim_db: SimDb):
     return SimulatorService(sim_db, user).end_session(str(session_id))
 
@@ -153,7 +154,7 @@ async def speak(payload: TTSRequest, user: SimUser):
         "X-TTS-Voice": voice.name, "X-TTS-Cache": "hit" if hit else "miss", "Cache-Control": "private, max-age=3600"})
 
 
-@router.post("/transcribe", summary="Speech to text: Whisper large-v3 on Groq, Urdu with the legal glossary (second speech path)")
+@router.post("/transcribe", summary="Speech to text: Whisper large-v3 on Groq, Urdu with the legal glossary (second speech path)", dependencies=[limit("ai")])
 def transcribe(user: SimUser, file: UploadFile = File(...), language: Literal["en", "ur"] = Form("ur"),
                correct: bool = Form(True)):
     SimulatorService.require_participant(user)

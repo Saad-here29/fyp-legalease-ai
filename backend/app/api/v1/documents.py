@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.ai import ner
 from app.ai.client import get_ai_client
 from app.ai.summary_sections import extract_clauses_and_risks
+from app.core.rate_limit import limit
 from app.core.config import settings
 from app.core.exceptions import (
     FileTooLarge,
@@ -137,6 +138,7 @@ def upload_capabilities(user: CurrentUser):
     response_model=DocumentRead,
     status_code=status.HTTP_201_CREATED,
     summary="Upload a legal document, run OCR, and persist metadata (UC-05)",
+    dependencies=[limit("upload")],
 )
 def upload_document(
     file: UploadFile = File(...),
@@ -290,6 +292,7 @@ _REFERENCE_TYPES = ("caseno", "appealcaseno", "refcase", "ref", "refcourt", "app
     "/{document_id}/analyze",
     response_model=DocumentAnalysisResult,
     summary="LLM summary + clauses/risks, and legal NER (parties, dates, references)",
+    dependencies=[limit("ai")],
 )
 def analyze_document(
     document_id: uuid.UUID,

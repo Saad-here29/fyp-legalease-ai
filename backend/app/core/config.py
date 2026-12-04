@@ -198,6 +198,13 @@ class Settings(BaseSettings):
     KB_SCRAPED_JUDGMENTS_METADATA_PATH: str = "./storage/kb/faiss_scraped_judgments_meta.json"
 
 
+    # ===== Rate limits (app/core/rate_limit.py): "requests/seconds" =====
+    # Per signed-in user, or per IP when not signed in. Over the limit: 429 + Retry-After.
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_LOGIN: str = "10/60"     # login, sign-up, OTP and password-reset routes (by IP)
+    RATE_LIMIT_AI: str = "20/60"        # every route that calls the language model
+    RATE_LIMIT_UPLOAD: str = "10/60"    # document uploads
+
     # ===== Practice Simulator (app/simulator) =====
     # Its own SQLite file: simulator tables only, whatever DATABASE_URL points at.
     SIMULATOR_DATABASE_URL: str = "sqlite:///./storage/simulator/simulator.db"

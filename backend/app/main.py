@@ -95,6 +95,7 @@ async def app_exception_handler(_, exc: AppException):
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": {"code": exc.code, "message": exc.message, "hint": exc.hint}},
+        headers=getattr(exc, "headers", None),
     )
 
 

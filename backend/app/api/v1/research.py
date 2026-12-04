@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.ai import embeddings
+from app.core.rate_limit import limit
 from app.core.config import settings
 from app.core.logging import logger
 from app.db.session import get_db
@@ -54,6 +55,7 @@ def index_stats():
     "/search",
     response_model=ResearchSearchResponse,
     summary="Semantic search over the legal library (UC-06)",
+    dependencies=[limit("ai")],
 )
 def search(
     payload: ResearchSearchRequest,
@@ -99,6 +101,7 @@ def search(
     "/analyze",
     response_model=StructuredAnalysis,
     summary="Run a structured legal breakdown (Issue / Findings / Judgment / Legal Basis / Relevance) on a passage",
+    dependencies=[limit("ai")],
 )
 def analyze_passage(
     payload: StructuredAnalysisRequest,

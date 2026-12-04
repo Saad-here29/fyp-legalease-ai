@@ -18,6 +18,7 @@ the tokens too so Postman / mobile clients can still use them via Bearer.
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import limit
 from app.core.cookies import (
     REFRESH_COOKIE,
     clear_auth_cookies,
@@ -53,12 +54,14 @@ router = APIRouter()
     response_model=SignupAcceptedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Validate email + create pending account + send OTP",
+    dependencies=[limit("login")],
 )
 @router.post(
     "/signup",
     response_model=SignupAcceptedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Alias of /register for backward compatibility",
+    dependencies=[limit("login")],
 )
 def register(
     payload: SignupRequest,
@@ -72,6 +75,7 @@ def register(
     "/resend-otp",
     response_model=SignupAcceptedResponse,
     summary="Re-send the verification code",
+    dependencies=[limit("login")],
 )
 def resend_otp(
     payload: ResendOtpRequest,
@@ -85,11 +89,13 @@ def resend_otp(
     "/verify-email",
     response_model=SignupAcceptedResponse,
     summary="Verify the OTP and activate the account. User is then asked to sign in.",
+    dependencies=[limit("login")],
 )
 @router.post(
     "/verify-otp",
     response_model=SignupAcceptedResponse,
     summary="Alias of /verify-email",
+    dependencies=[limit("login")],
 )
 def verify_email(
     payload: VerifyOtpRequest,
@@ -107,6 +113,7 @@ def verify_email(
     response_model=LoginResponse,
     status_code=status.HTTP_200_OK,
     summary="Authenticate and issue JWT pair (UC-01)",
+    dependencies=[limit("login")],
 )
 def login(
     payload: LoginRequest,
@@ -184,6 +191,7 @@ def me(user: CurrentUser):
     "/forgot-password",
     response_model=MessageResponse,
     summary="Email a 6-digit password-reset code",
+    dependencies=[limit("login")],
 )
 def forgot_password(
     payload: ForgotPasswordRequest,
@@ -198,6 +206,7 @@ def forgot_password(
     "/reset-password",
     response_model=MessageResponse,
     summary="Verify the reset OTP and set a new password",
+    dependencies=[limit("login")],
 )
 def reset_password(
     payload: ResetPasswordRequest,

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import limit
 from app.core.config import settings
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
@@ -92,6 +93,7 @@ def session_history(
     response_model=ChatMessageResponse,
     summary="Ask the AI legal assistant (UC-04) — RAG-grounded, "
     "Pakistani-law-only scope",
+    dependencies=[limit("ai")],
 )
 def send_message(
     payload: ChatMessageRequest,

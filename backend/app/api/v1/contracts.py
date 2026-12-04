@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import limit
 from app.db.session import get_db
 from app.middlewares.auth import CurrentUser
 from app.models.contract import Contract
@@ -47,6 +48,7 @@ def list_contracts(user: CurrentUser, db: Session = Depends(get_db)):
     response_model=ContractDetail,
     status_code=status.HTTP_201_CREATED,
     summary="Draft a new contract from a template + filled fields — lawyers only",
+    dependencies=[limit("ai")],
 )
 def draft_contract(
     payload: ContractDraftRequest,
