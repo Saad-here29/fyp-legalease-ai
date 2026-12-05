@@ -28,6 +28,7 @@ from app.simulator import (  # noqa: F401  (models registers the tables)
 from app.simulator.db import SimBase, get_sim_db
 from app.simulator.errors import FeedbackInvalid
 from app.simulator.models import SimSession, utcnow
+from app.simulator import service
 from app.simulator.service import (
     HINT_LIMIT,
     SimulatorService,
@@ -333,10 +334,85 @@ def test_empty_and_overlong_answers_are_refused_without_a_model_call(api, fake_a
 
 
 def test_an_empty_model_reply_is_a_busy_error_not_a_blank_turn(api, fake_ai):
+    """A blank reply is retried once (larger token cap) before giving up."""
     client, u = api
     sid = _start(client, u["student"])["id"]
-    fake_ai.chat_replies = ["   "]
-    assert _say(client, u["student"], sid, "Tell me about the torch.").status_code == 503
+    fake_ai.chat_replies = ["   ", "   "]
+    r = _say(client, u["student"], sid, "Tell me about the torch.")
+    assert r.status_code == 503
+    assert len(fake_ai.chat_calls) == 2
+    assert fake_ai.chat_calls[1]["max_tokens"] == fake_ai.chat_calls[0]["max_tokens"] * 2
+
+
+def test_a_reply_cut_short_by_the_token_limit_is_retried_with_a_bigger_cap(api, fake_ai):
+    """A reply with no terminal punctuation at all (the token cap cut it off mid-sentence) is
+    retried once with a larger cap, rather than shown or dropped as-is."""
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    fake_ai.chat_replies = ["I was at the gate and then I saw", "I was at the gate and then I saw him"]
+    r = _say(client, u["student"], sid, "Where were you standing?")
+    assert r.status_code == 200, r.text
+    assert len(fake_ai.chat_calls) == 2
+    assert fake_ai.chat_calls[1]["max_tokens"] == fake_ai.chat_calls[0]["max_tokens"] * 2
+    assert r.json()["ai_turn"]["text"]  # the turn is never blank
+
+
+def test_a_speaker_cut_short_even_after_retry_gets_a_fallback_line_not_silence():
+    """_build_replies is where a speaker whose chunk was non-empty before cap_reply but empty
+    after it (cut short even past the retry in _ask_with_retry) gets a short in-character
+    fallback line instead of silently vanishing from the turn."""
+    replies = SimulatorService._build_replies("en", [("judge", "Continue, counsel."), ("counsel", "*trails off*")])
+    assert [who for who, _ in replies] == ["judge", "counsel"]
+    assert replies[1][1] == service.FALLBACK_LINE[("en", "counsel")]
+    # A speaker the model never tagged at all is still just absent, not a fallback line.
+    assert SimulatorService._build_replies("en", [("judge", "Continue, counsel.")]) == [("judge", "Continue, counsel.")]
+
+
+def test_a_429_from_groq_tells_the_user_to_wait_not_silence(api, fake_ai):
+    client, u = api
+    sid = _start(client, u["student"])["id"]
+    fake_ai.chat_replies = [RateLimitedError("429", 17)]
+    r = _say(client, u["student"], sid, "Do you recall the time?")
+    assert r.status_code == 503
+    assert "rate-limited" in r.json()["error"]["message"].lower()
+    assert "17 seconds" in r.json()["error"]["hint"]
+    # A Groq 429 inside chat() arrives as AIServiceUnavailable with a "rate limited" hint (client.py).
+    fake_ai.chat_replies = [AIServiceUnavailable(message="x", hint="Groq: rate limited (retry after 9s).")]
+    r = _say(client, u["student"], sid, "Do you recall the time?")
+    assert r.status_code == 503 and "rate-limited" in r.json()["error"]["message"].lower()
+    assert len(fake_ai.chat_calls) == 2                       # no silent retry loop on a 429
+
+
+def test_judge_addressing_opposing_counsel_gives_counsel_the_next_turn(api, fake_ai):
+    """When the judge's own line in a hearing addresses opposing counsel directly, the next system
+    prompt must make the model answer as counsel, not stay silent on that side."""
+    client, u = api
+    s = _start_hearing(client, u["student"])
+    sid = s["id"]
+    fake_ai.chat_replies = ["JUDGE: Opposing counsel, how do you respond to this claim?"]
+    r = _say(client, u["student"], sid, "My client never received notice.")
+    assert r.status_code == 200, r.text
+    fake_ai.chat_replies = ["OPPOSING COUNSEL: Your Honour, my client disputes that account entirely."]
+    r2 = _say(client, u["student"], sid, "Please answer the court.")
+    assert r2.status_code == 200, r2.text
+    last_system = fake_ai.chat_calls[-1]["system"]
+    assert "must start with opposing counsel" in last_system.lower()
+    assert r2.json()["ai_turn"]["persona"] == "counsel"
+
+
+def test_long_hearing_keeps_the_prompt_bounded(api, fake_ai):
+    """Many turns into a hearing, the live history window and the 'what was said before' aid both
+    stay capped, so the prompt does not grow without bound."""
+    client, u = api
+    s = _start_hearing(client, u["student"])
+    sid = s["id"]
+    for i in range(1, 16):
+        fake_ai.chat_replies = [f"JUDGE: Noted, point {i}."]
+        assert _say(client, u["student"], sid, f"Submission number {i}.").status_code == 200
+    assert len(fake_ai.chat_calls) == 15
+    assert all(len(c["history"]) <= 8 for c in fake_ai.chat_calls)
+    last_system = fake_ai.chat_calls[-1]["system"]
+    assert len(last_system) < 20_000
 
 
 def test_lawyer_time_limit_ends_turns(api, sim_db):

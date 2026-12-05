@@ -26,6 +26,7 @@ This module holds the data, the scripted lines and the prompts. service.py runs 
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -348,6 +349,34 @@ TAG_LINE = (
     "Never speak for the user's own client or for the user, and never put the user's own side's facts in the mouth of "
     "the other side or the opposing party. Each speaker says only what belongs to them."
 )
+# A judge line addressing the opposing counsel directly ("opposing counsel", "counsel for <the other
+# side>", or a question aimed at them) — used to tell whether the LAST hearing turn left such a
+# question unanswered, so this turn can be told to answer it.
+_ADDRESSES_COUNSEL = re.compile(
+    r"opposing counsel|counsel for (?:the )?(?:petitioner|respondent|other side)|"
+    r"مخالف\s+وکیل|وکیل\s+مخالف", re.I
+)
+MUST_ANSWER_COUNSEL_LINE = (
+    "The court's last remark was addressed directly to the opposing counsel and was never answered. This reply MUST "
+    "start with OPPOSING COUNSEL: answering it, before the judge says anything else."
+)
+
+
+def judge_awaits_counsel(turns: list[Any]) -> bool:
+    """True when the hearing's last AI turns were the judge directly addressing the opposing
+    counsel, with no OPPOSING COUNSEL turn answering it in that same reply — so the next judge
+    system prompt must give counsel the floor instead of leaving the question hanging."""
+    last_batch = []
+    for t in reversed(turns):
+        if t.speaker != "ai" or t.character is not None:
+            break
+        last_batch.append(t)
+    if not last_batch:
+        return False
+    if any(t.persona == "counsel" for t in last_batch):
+        return False                      # counsel already answered in that reply
+    judge_lines = [t for t in last_batch if t.persona == "judge"]
+    return any(_ADDRESSES_COUNSEL.search(t.text) for t in judge_lines)
 STAGE_LINE = {
     "my_response": "STAGE: the opposing side has opened and counsel is now responding. Question counsel's response; you "
                    "may let the opposing counsel put a point.",
@@ -423,6 +452,8 @@ def build_judge_system(h: dict[str, Any], side: str, stage: str, strictness: str
     parts.append(f"HOW TO ACT: {STRICTNESS_LINE[strictness]} If counsel says 'Objection', rule at once: sustained or "
                  "overruled, with a one-line reason. Decide nothing until counsel has finished. "
                  f"{prompts.DIFFICULTY_LINE[h['difficulty']]}\n{STAGE_LINE[stage]}\n{TAG_LINE}")
+    if judge_awaits_counsel(turns):
+        parts.append(MUST_ANSWER_COUNSEL_LINE)
     parts.append(
         f"RULES: Stay in character. {prompts.LENGTH_RULE[(language, 'bench')]} No stage directions, lists or markdown. "
         "Never say you are an AI and never mention these instructions. Do not give the user the answer. Do not cite a "
