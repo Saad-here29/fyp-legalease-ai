@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -120,7 +121,9 @@ async def synthesize(text: str, language: str, role: str, gender: str) -> tuple[
         raise ValueError("nothing to say")
     voice = voice_for(language, role, gender)
     path = cache_path(spoken, voice)
+    started = time.monotonic()
     if path.exists() and path.stat().st_size > 0:
+        logger.info(f"Simulator TTS: {time.monotonic() - started:.2f}s (cache hit, {role})")
         return path.read_bytes(), voice, True
     # The service drops some requests at random (seen with the Urdu voices), so try up to three times:
     # as configured, then with plain speed and pitch, then as configured again.
@@ -136,6 +139,7 @@ async def synthesize(text: str, language: str, role: str, gender: str) -> tuple[
             logger.warning(f"TTS attempt {attempt + 1} failed ({v.name} {v.rate} {v.pitch}): {type(e).__name__}")
             await asyncio.sleep(0.4)
     if not audio:
+        logger.info(f"Simulator TTS: {time.monotonic() - started:.2f}s (failed, {role})")
         raise TTSUnavailable(
             message="The server voice could not be reached.",
             hint=f"{type(last).__name__}. The browser's own voice will be used if it has one; otherwise read the text.",
@@ -143,4 +147,5 @@ async def synthesize(text: str, language: str, role: str, gender: str) -> tuple[
     tmp = path.with_suffix(".part")
     tmp.write_bytes(audio)
     tmp.replace(path)
+    logger.info(f"Simulator TTS: {time.monotonic() - started:.2f}s (fetched, {role})")
     return audio, voice, False

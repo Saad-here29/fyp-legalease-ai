@@ -19,6 +19,7 @@ answer again without a duplicate."""
 from __future__ import annotations
 
 import re
+import time
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -53,6 +54,23 @@ SUGGESTED_TURNS = 10
 # other side's counsel are held to 2 short sentences. A reply is only ever cut at a sentence end.
 REPLY_LIMITS = {("en", "talker"): (3, 70), ("ur", "talker"): (2, 40),
                 ("en", "bench"): (2, 45), ("ur", "bench"): (2, 40)}
+# A reply that hit SIMULATOR_TURN_MAX_TOKENS (reasoning tokens count against that cap too) is
+# retried once with this much more room, before any speaker is ever dropped silently.
+RETRY_MAX_TOKENS_MULTIPLIER = 2
+# A short, in-character line used (and logged) ONLY when a speaker's segment was non-empty
+# before cap_reply but came back empty after it — i.e. the model started that speaker's line
+# and it was cut short even after the retry above. Never used for a speaker the model never
+# tagged in the first place (that is by design — see hearing.TAG_LINE).
+FALLBACK_LINE = {
+    ("en", "judge"): "Let the record note the court's point; continue, counsel.",
+    ("ur", "judge"): "عدالت کا نکتہ ریکارڈ پر رہے؛ وکیل صاحب، جاری رکھیں۔",
+    ("en", "counsel"): "Your Honour, may counsel have a moment to put that more precisely?",
+    ("ur", "counsel"): "جناب عالی، مجھے یہ نکتہ واضح کرنے کے لیے ایک لمحہ دیں؟",
+    ("en", "party"): "I do want to answer that — may I have a moment?",
+    ("ur", "party"): "میں جواب دینا چاہتا ہوں — مجھے ایک لمحہ دیں؟",
+    ("en", "witness"): "May I have a moment? I want to answer carefully.",
+    ("ur", "witness"): "مجھے ایک لمحہ دیں، میں احتیاط سے جواب دینا چاہتا ہوں۔",
+}
 
 
 def _aware(dt: datetime | None) -> datetime | None:
@@ -284,14 +302,53 @@ class SimulatorService:
         if not getattr(ai, "enabled", True):
             raise SimulatorBusy(message="The AI service is not set up.",
                                 hint="Add GROQ_API_KEY to backend/.env and restart the backend.")
+        started = time.monotonic()
         try:
             return ai.chat(history, system=system, max_tokens=max_tokens, reasoning_effort="low",
                            temperature=temperature)
         except RateLimitedError as e:
-            raise SimulatorBusy() from e
+            logger.warning(f"Simulator model call rate-limited after {time.monotonic() - started:.2f}s")
+            raise SimulatorBusy(
+                message="The AI is rate-limited right now.",
+                hint=f"This clears in about {int(e.retry_after)} seconds — send your answer again then."
+                if e.retry_after else "This clears within a minute or two — send your answer again shortly.",
+            ) from e
         except AIServiceUnavailable as e:
             logger.warning(f"Simulator model call failed: {e.message} ({e.hint})")
+            if "rate limit" in (e.hint or "").lower():
+                raise SimulatorBusy(
+                    message="The AI is rate-limited right now.",
+                    hint="This clears within a minute or two — send your answer again shortly.",
+                ) from e
             raise SimulatorBusy() from e
+        finally:
+            logger.info(f"Simulator model call: {time.monotonic() - started:.2f}s")
+
+    def _ask_with_retry(self, history: list[dict], system: str, max_tokens: int, temperature: float) -> str:
+        """One model call; if the reply looks cut off (hit max_tokens mid-sentence, reasoning
+        tokens included) or is blank, retry once with a larger cap before any speaker goes
+        silent over it. Still "low" reasoning effort — see _ask."""
+        raw = self._ask(history, system, max_tokens, temperature)
+        if not raw.strip() or not _TERMINAL.search(raw.strip()):
+            logger.warning("Simulator reply looked cut short or empty; retrying once with a larger token cap.")
+            raw = self._ask(history, system, max_tokens * RETRY_MAX_TOKENS_MULTIPLIER, temperature)
+        return raw
+
+    @staticmethod
+    def _build_replies(language: str, speakers: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """[(persona, text)] ready to save: cap_reply applied to each speaker's chunk, and a
+        short fallback line used (with a warning logged) when a speaker's chunk was non-empty
+        before capping but came back empty after it — the model started that speaker's line and
+        it was cut short even after the retry in _ask_with_retry. A speaker the model never
+        tagged at all still produces no entry, same as before."""
+        out = []
+        for who, chunk in speakers:
+            body = cap_reply(chunk, language, who)
+            if not body and chunk.strip():
+                body = FALLBACK_LINE.get((language, who), FALLBACK_LINE[("en", who)])
+                logger.warning(f"Simulator: {who}'s reply was cut short even after a retry; used a fallback line.")
+            out.append((who, body))
+        return [(who, body) for who, body in out if body]
 
     @staticmethod
     def _glossary(language: str, text: str = "") -> str:
@@ -430,12 +487,12 @@ class SimulatorService:
             hotseat=roles,
             glossary=self._glossary(sess.language, answer),
         )
-        raw = self._ask(self._marked(messages[-window:]), system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+        raw = self._ask_with_retry(self._marked(messages[-window:]), system,
+                                   settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
         speakers = (split_turns(raw, scenario["ai_speaker"])
                     if scenario["mode"] == "oral_argument" and not sess.hotseat
                     else [(scenario["ai_speaker"], raw)])         # two-lawyer mode: the AI is the judge only
-        replies = [(who, cap_reply(body, sess.language, who)) for who, body in speakers]
-        replies = [(who, body) for who, body in replies if body]
+        replies = self._build_replies(sess.language, speakers)
         if not replies:
             raise SimulatorBusy(message="The reply came back empty.", hint="Send your answer again.")
 
@@ -610,8 +667,9 @@ class SimulatorService:
             n_user = 1 + sum(1 for t in mine if t.speaker == "user")
             system = prompts.build_system(wscen, wflavour, language, n_user, answer,
                                           self._older_ai_statements(messages, window), None)
-            raw = self._ask(self._marked(messages[-window:]), system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
-            replies = [("witness", cap_reply(raw, language, "witness"))]
+            raw = self._ask_with_retry(self._marked(messages[-window:]), system,
+                                       settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+            replies = self._build_replies(language, [("witness", raw)])
             character = wid
         else:
             rest = [t for t in turns if t.character is None]           # the witnesses' own exchanges are kept apart
@@ -620,10 +678,10 @@ class SimulatorService:
                 h, sess.side, sess.stage, sess.strictness or "standard", language, sess.user_turns + 1, answer,
                 self._older_ai_statements(messages, window), turns, grounding.authorities_for(self._scenario(sess), answer),
                 glossary=self._glossary(language, answer))
-            raw = self._ask(self._marked(messages[-window:]), system, settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
-            replies = [(who, cap_reply(body, language, who)) for who, body in split_turns(raw, "judge")]
+            raw = self._ask_with_retry(self._marked(messages[-window:]), system,
+                                       settings.SIMULATOR_TURN_MAX_TOKENS, TURN_TEMPERATURE)
+            replies = self._build_replies(language, split_turns(raw, "judge"))
             character = None
-        replies = [(who, body) for who, body in replies if body]
         if not replies:
             raise SimulatorBusy(message="The reply came back empty.", hint="Send your answer again.")
         next_idx = (turns[-1].idx + 1) if turns else 0

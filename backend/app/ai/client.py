@@ -411,6 +411,15 @@ class AIClient:
             return _content(resp, max_tokens)
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Groq chat failed: {type(e).__name__}: {e}")
+            if getattr(e, "status_code", None) == 429:
+                # Still raised as AIServiceUnavailable (chat() falls back across providers on any
+                # error, unlike complete_json()) but the hint says "rate limited" plainly, so a
+                # caller like the simulator can give the user a clear wait-and-retry message
+                # instead of a generic one.
+                raise AIServiceUnavailable(
+                    message="The AI service rate-limited this request.",
+                    hint=f"Groq: rate limited (retry after {_retry_after(e) or '?'}s). Trying fallback provider...",
+                )
             raise AIServiceUnavailable(
                 message="The AI service rejected this request.",
                 hint=f"Groq: {type(e).__name__}. Trying fallback provider...",
