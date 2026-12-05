@@ -766,6 +766,9 @@ class LegalChatService:
             session = self.get_session(session_id, user)
             history = trim_history(self._recent_history(session.id, limit=10))
         else:
+            if case_id is not None:
+                from app.services.case_service import CaseService
+                CaseService(self.db).get(case_id, user)   # 403/404 if this case is not the caller's (SEC: IDOR)
             session = ChatSession(
                 user_id=user.id,
                 case_id=case_id,

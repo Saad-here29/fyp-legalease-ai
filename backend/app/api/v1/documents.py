@@ -153,6 +153,10 @@ def upload_document(
     request: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
 ):
+    if case_id is not None:
+        from app.services.case_service import CaseService
+        CaseService(db).get(case_id, user)        # 403/404 if this case is not the caller's (SEC: IDOR)
+
     upload_dir = Path(settings.UPLOAD_DIR)
     upload_dir.mkdir(parents=True, exist_ok=True)
 
