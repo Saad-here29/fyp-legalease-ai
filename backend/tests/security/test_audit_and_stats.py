@@ -23,7 +23,7 @@ def _login(client, db_session, email, role=UserRole.LAWYER):
 
 def _rows(db_session, action):
     db_session.expire_all()
-    return db_session.query(ActivityLog).filter(ActivityLog.action == action).all()
+    return db_session.query(ActivityLog).filter(ActivityLog.action == action).order_by(ActivityLog.created_at).all()
 
 
 @pytest.fixture
@@ -108,6 +108,44 @@ def test_contract_actions_are_audited(client, db_session, lawyer, mock_ai):
     assert c.status_code == 200, c.text
     [checked] = _rows(db_session, "CONTRACT_COMPLIANCE_CHECKED")
     assert checked.new_values["version_number"] == 2 and "all_passed" in checked.new_values
+
+
+def test_case_lifecycle_is_audited(client, db_session, lawyer):
+    # Created directly (no login call) — the test never needs this user's
+    # own session, only their id and email for the lawyer's case actions.
+    client_user = User(email="case-audit-client@gmail.com", password_hash=hash_password("TestPass123"),
+                       full_name="Case Audit Client", role=UserRole.CLIENT, is_active=True, is_verified=True)
+    db_session.add(client_user)
+    db_session.commit()
+    client_id = client_user.id
+
+    r = client.post("/api/v1/cases", headers=lawyer, json={"title": "Audit case", "case_type": "divorce"})
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    [created] = _rows(db_session, "CASE_CREATED")
+    assert str(created.entity_id) == cid and created.new_values["title"] == "Audit case"
+
+    a = client.post(f"/api/v1/cases/{cid}/assign-client", headers=lawyer, json={"client_email": "case-audit-client@gmail.com"})
+    assert a.status_code == 200, a.text
+    [assigned] = _rows(db_session, "CASE_CLIENT_ASSIGNED")
+    assert assigned.new_values["client_id"] == str(client_id)
+
+    d = client.patch(f"/api/v1/cases/{cid}", headers=lawyer, json={"next_hearing_date": "2027-02-01"})
+    assert d.status_code == 200, d.text
+    [hearing] = _rows(db_session, "CASE_HEARING_SET")
+    assert hearing.new_values["next_hearing_date"] == "2027-02-01"
+
+    s = client.patch(f"/api/v1/cases/{cid}/status", headers=lawyer, json={"status": "in_progress"})
+    assert s.status_code == 200, s.text
+    status_rows = _rows(db_session, "CASE_STATUS_CHANGED")  # 2nd row: assigning the client auto-moved CREATED->ASSIGNED
+    status = status_rows[-1]
+    assert status.old_values["status"] == "assigned" and status.new_values["status"] == "in_progress"
+
+    n = client.post(f"/api/v1/cases/{cid}/research", headers=lawyer,
+                    json={"title": "s. 10", "citation": "Act, 1961", "excerpt": "...", "source_id": "doc/s10"})
+    assert n.status_code == 201, n.text
+    [saved] = _rows(db_session, "RESEARCH_SAVED_TO_CASE")
+    assert saved.new_values["title"] == "s. 10"
 
 
 def test_research_stats_needs_login(client, db_session, monkeypatch):

@@ -271,6 +271,8 @@ class CaseService:
         self.db.add(case)
         self.db.flush()
 
+        self._log(creator.id, "CASE_CREATED", case.id,
+                  new_values={"title": case.title, "case_type": case.case_type.value})
         self.db.add(
             CaseParticipant(
                 case_id=case.id, user_id=creator.id, role_in_case=RoleInCase.LAWYER
