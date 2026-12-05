@@ -6,9 +6,9 @@ only defines storage.
 """
 
 import uuid
-from datetime import date
+from datetime import date, time
 
-from sqlalchemy import Date, Enum, ForeignKey, String, Text
+from sqlalchemy import Date, Enum, ForeignKey, String, Text, Time
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -38,6 +38,8 @@ class Case(Base, TimestampMixin):
     petitioner: Mapped[str | None] = mapped_column(String(200), nullable=True)
     respondent: Mapped[str | None] = mapped_column(String(200), nullable=True)
     next_hearing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    next_hearing_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    hearing_venue: Mapped[str | None] = mapped_column(String(200), nullable=True)
     assigned_lawyer_id: Mapped[uuid.UUID | None] = mapped_column(
         UUIDType, ForeignKey("users.id"), nullable=True
     )

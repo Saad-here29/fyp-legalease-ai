@@ -326,7 +326,15 @@ function CaseFacts({ c, isLawyer, onSaved }) {
           <div className="py-4 border-b border-ds-rule">
             <p className="ds-meta">Next hearing</p>
             <p className={`font-ds-sans font-semibold text-[17px] leading-[24px] mt-0.5 ${upcoming ? "text-ds-seal" : ""}`}>
-              {c.next_hearing_date ? fmtDate(c.next_hearing_date) : <span className="font-normal text-ds-text-2">Not set</span>}
+              {c.next_hearing_date ? (
+                <>
+                  {fmtDate(c.next_hearing_date)}
+                  {c.next_hearing_time && ` at ${c.next_hearing_time.slice(0, 5)}`}
+                  {c.hearing_venue && `, ${c.hearing_venue}`}
+                </>
+              ) : (
+                <span className="font-normal text-ds-text-2">No hearing set</span>
+              )}
             </p>
           </div>
           <dl>

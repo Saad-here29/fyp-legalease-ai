@@ -2,10 +2,12 @@
 case number, petitioner, respondent, next hearing date (plus the existing
 court and summary). Role rules and the timeline entries for edits."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.pool import StaticPool
 
 from app.core.exceptions import (
     EditConflict,
@@ -65,7 +67,7 @@ def test_create_with_all_fields(db_session, people):
     assert (read.case_number, read.petitioner, read.respondent, read.next_hearing_date) == (
         "Crl.P. 187-P/2026", "Nadar Khan", "The State", hearing)
     tl = CaseService(db_session).timeline(case.id, people["lawyer"])
-    assert any(e.kind == "HEARING" and str(hearing) in e.title for e in tl)
+    assert any(e.kind == "HEARING" and hearing.strftime("%d %b %Y") in e.title for e in tl)
 
 
 def test_fields_are_optional(db_session, people):
@@ -81,8 +83,10 @@ def test_hearing_change_is_on_the_timeline(db_session, people):
     svc.update_details(case.id, CaseDetailsUpdate(next_hearing_date=d1), people["lawyer"])
     svc.update_details(case.id, CaseDetailsUpdate(next_hearing_date=d2), people["lawyer"])
     hearings = [e for e in svc.timeline(case.id, people["lawyer"]) if e.kind == "HEARING"]
-    assert [e.title for e in hearings] == [f"Next hearing: {d1}", f"Next hearing: {d2}"]
-    assert hearings[1].description == f"Was {d1}"
+    assert [e.title for e in hearings] == [
+        f"Hearing on {d1.strftime('%d %b %Y')}", f"Hearing on {d2.strftime('%d %b %Y')}"
+    ]
+    assert hearings[1].description == f"Was {d1.strftime('%d %b %Y')}"
 
 
 def test_other_details_logged_once(db_session, people):
@@ -192,3 +196,105 @@ def test_detail_includes_every_case_field(db_session, people):
         d = CaseService(db_session).detail(case.id, viewer).model_dump()
         assert all(d[f] == getattr(_Read.model_validate(case), f) for f in _Read.model_fields)
         assert d["case_number"] == "C.S. 41/2026" and d["client_email"] == "client@gmail.com"
+
+
+# ---- hearing time and venue (migration b7d4f1a9e8c3) -------------------------
+
+def test_create_with_date_time_and_venue(db_session, people):
+    hearing = date.today() + timedelta(days=10)
+    case = _case(db_session, people["lawyer"], next_hearing_date=hearing,
+                 next_hearing_time=time(10, 30), hearing_venue="Lahore Family Court, Room 4")
+    read = CaseRead.model_validate(case)
+    assert (read.next_hearing_date, read.next_hearing_time, read.hearing_venue) == (
+        hearing, time(10, 30), "Lahore Family Court, Room 4")
+    [hearing_entry] = [e for e in CaseService(db_session).timeline(case.id, people["lawyer"]) if e.kind == "HEARING"]
+    assert hearing_entry.title == f"Hearing on {hearing.strftime('%d %b %Y')} at 10:30, Lahore Family Court, Room 4"
+
+
+def test_update_with_date_time_and_venue(db_session, people):
+    svc = CaseService(db_session)
+    case = _case(db_session, people["lawyer"])
+    hearing = date.today() + timedelta(days=5)
+    svc.update_details(
+        case.id,
+        CaseDetailsUpdate(next_hearing_date=hearing, next_hearing_time=time(14, 0),
+                          hearing_venue="  Lahore  High Court\x07  "),
+        people["lawyer"],
+    )
+    assert case.next_hearing_date == hearing
+    assert case.next_hearing_time == time(14, 0)
+    assert case.hearing_venue == "Lahore  High Court"  # control char removed, edges trimmed
+
+
+@pytest.mark.parametrize("extra", [{"next_hearing_time": time(9, 0)}, {"hearing_venue": "Lahore Family Court"}])
+def test_time_or_venue_without_a_date_is_rejected_on_create(extra):
+    with pytest.raises(ValidationError):
+        CaseCreate(title="State v. Khan", case_type=CaseType.CRIMINAL, **extra)
+
+
+@pytest.mark.parametrize("extra", [{"next_hearing_time": time(9, 0)}, {"hearing_venue": "Lahore Family Court"}])
+def test_time_or_venue_without_a_date_is_rejected_on_update(db_session, people, extra):
+    case = _case(db_session, people["lawyer"])  # no hearing date on this case
+    with pytest.raises(ValidationFailed):
+        CaseService(db_session).update_details(case.id, CaseDetailsUpdate(**extra), people["lawyer"])
+
+
+def test_clearing_the_date_clears_time_and_venue(db_session, people):
+    svc = CaseService(db_session)
+    hearing = date.today() + timedelta(days=5)
+    case = _case(db_session, people["lawyer"], next_hearing_date=hearing, next_hearing_time=time(9, 0),
+                 hearing_venue="Lahore Family Court")
+    svc.update_details(case.id, CaseDetailsUpdate(next_hearing_date=None), people["lawyer"])
+    assert (case.next_hearing_date, case.next_hearing_time, case.hearing_venue) == (None, None, None)
+
+
+def test_venue_only_control_chars_becomes_not_set():
+    c = CaseCreate(title="State v. Khan", case_type=CaseType.CRIMINAL,
+                   next_hearing_date=date.today() + timedelta(days=1), hearing_venue="\x07\x08  ")
+    assert c.hearing_venue is None
+
+
+def test_optimistic_lock_still_applies_with_hearing_fields(db_session, people):
+    svc = CaseService(db_session)
+    case = _case(db_session, people["lawyer"])
+    seen_by_both = case.updated_at
+    svc.update_details(
+        case.id,
+        CaseDetailsUpdate(next_hearing_date=date.today() + timedelta(days=1), expected_updated_at=seen_by_both),
+        people["lawyer"],
+    )
+    with pytest.raises(EditConflict):
+        svc.update_details(
+            case.id,
+            CaseDetailsUpdate(hearing_venue="Lahore Family Court", expected_updated_at=seen_by_both),
+            people["lawyer"],
+        )
+
+
+def test_hearing_time_and_venue_migration_applies_on_sqlite():
+    import importlib.util
+    from pathlib import Path
+
+    import sqlalchemy as sa
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    path = Path(__file__).parents[2] / "alembic" / "versions" / "b7d4f1a9e8c3_hearing_time_and_venue.py"
+    spec = importlib.util.spec_from_file_location("mig_hearing_time_and_venue", path)
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+    assert mig.down_revision == "f2c8a4d6b913"
+
+    eng = create_engine("sqlite://", poolclass=StaticPool)
+    metadata = sa.MetaData()
+    # The pre-migration "cases" shape — just enough to add columns to.
+    sa.Table("cases", metadata, sa.Column("id", sa.String, primary_key=True), sa.Column("title", sa.String))
+    metadata.create_all(eng)
+    with eng.begin() as conn:
+        mig.op = Operations(MigrationContext.configure(conn))
+        mig.upgrade()
+        cols = {c["name"] for c in inspect(conn).get_columns("cases")}
+        assert {"next_hearing_time", "hearing_venue"} <= cols
+        mig.downgrade()
+        cols = {c["name"] for c in inspect(conn).get_columns("cases")}
+        assert not ({"next_hearing_time", "hearing_venue"} & cols)

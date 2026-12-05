@@ -2,7 +2,7 @@
 Mail is a mock: nothing is sent. No model is called."""
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import create_engine, inspect
@@ -87,6 +87,15 @@ def test_status_change_and_hearing_change_tell_the_client(client, db_session, pe
     assert r.status_code == 200, r.text
     [hearing] = _mine(db_session, "n-client@gmail.com", "hearing_set")
     assert "15 Jan 2027" in hearing.body
+
+
+def test_hearing_set_notification_text_has_date_time_and_venue(client, db_session, people, sent):
+    hearing = (date.today() + timedelta(days=10)).isoformat()
+    _new_case(client, people, client_email="n-client@gmail.com", next_hearing_date=hearing,
+             next_hearing_time="10:30", hearing_venue="Lahore Family Court, Room 4")
+    [n] = _mine(db_session, "n-client@gmail.com", "hearing_set")
+    assert "10:30" in n.body and "Lahore Family Court, Room 4" in n.body
+    assert hearing[:4] in n.body  # the year, so the date itself is in there too
 
 
 def test_assigning_a_client_later_tells_them_and_the_automatic_status_change(client, db_session, people, sent):
@@ -220,6 +229,25 @@ def test_hearing_reminders_once_per_hearing_for_open_cases_only(db_session, peop
     assert n.title == "Hearing tomorrow: Soon"
     assert svc.run_hearing_reminders(today=today, days=2) == 0                  # a second run sends nothing again
     assert len(sent) == 2
+
+
+def test_a_changed_time_sends_a_new_reminder_but_an_unchanged_hearing_does_not(db_session, people, sent):
+    lawyer, client_id = _uid(db_session, "n-lawyer@gmail.com"), _uid(db_session, "n-client@gmail.com")
+    today = date(2026, 12, 5)
+    case = Case(title="Soon", case_type=CaseType.DIVORCE, assigned_lawyer_id=lawyer, client_id=client_id,
+               next_hearing_date=today + timedelta(days=1), next_hearing_time=time(10, 0),
+               status=CaseStatus.HEARING_SCHEDULED)
+    db_session.add(case)
+    db_session.commit()
+    svc = NotificationService(db_session)
+    assert svc.run_hearing_reminders(today=today, days=2) == 2            # the lawyer and the client
+    assert svc.run_hearing_reminders(today=today, days=2) == 0            # unchanged hearing: no duplicate
+
+    case.next_hearing_time = time(11, 30)
+    db_session.commit()
+    assert svc.run_hearing_reminders(today=today, days=2) == 2            # time changed: a fresh reminder
+    [n] = [n for n in _mine(db_session, "n-client@gmail.com", "hearing_near") if "11:30" in n.body]
+    assert n
 
 
 def test_job_timing():

@@ -27,6 +27,7 @@ from app.models.enums import CaseStatus
 from app.models.notification import Notification
 from app.models.user import User
 from app.repositories.notification_repository import NotificationRepository
+from app.services.hearing_text import hearing_phrase, hearing_snapshot
 from app.utils import email as mail
 
 _MAIL_KEY = "pending_notification_mail"
@@ -99,9 +100,10 @@ class NotificationService:
     # The events, one function each, so the callers stay one line.
 
     def hearing_set(self, case: Case, actor_id: uuid.UUID | None) -> None:
-        when = case.next_hearing_date.strftime("%d %b %Y") if case.next_hearing_date else "not set"
-        self.notify_case(case, "hearing_set", f"Hearing date set: {case.title}", f"Next hearing: {when}.",
-                         actor_id=actor_id)
+        snap = hearing_snapshot(case)
+        phrase = hearing_phrase(snap["next_hearing_date"], snap["next_hearing_time"], snap["hearing_venue"])
+        body = f"Hearing on {phrase}." if phrase else "Next hearing: not set."
+        self.notify_case(case, "hearing_set", f"Hearing date set: {case.title}", body, actor_id=actor_id)
 
     def case_status(self, case: Case, old: str, new: str, actor_id: uuid.UUID | None) -> None:
         self.notify_case(case, "case_status", f"Case status changed: {case.title}",
@@ -136,10 +138,15 @@ class NotificationService:
         for case in cases:
             left = (case.next_hearing_date - today).days
             when = "today" if left == 0 else ("tomorrow" if left == 1 else f"in {left} days")
+            snap = hearing_snapshot(case)
+            phrase = hearing_phrase(snap["next_hearing_date"], snap["next_hearing_time"], snap["hearing_venue"])
+            # The key includes time and venue, not just the date: a changed
+            # time/venue must send a fresh reminder, but an unchanged hearing
+            # (even re-run the same day) must not duplicate.
             made += len(self.notify_case(
-                case, "hearing_near", f"Hearing {when}: {case.title}",
-                f"Next hearing: {case.next_hearing_date.strftime('%d %b %Y')}.",
-                dedupe_key=f"hearing_near:{case.id}:{case.next_hearing_date.isoformat()}"))
+                case, "hearing_near", f"Hearing {when}: {case.title}", f"Hearing on {phrase}.",
+                dedupe_key=f"hearing_near:{case.id}:{snap['next_hearing_date']}:"
+                           f"{snap['next_hearing_time']}:{snap['hearing_venue']}"))
         try:
             self.db.commit()
         except IntegrityError:            # another worker made the same reminder at the same moment
