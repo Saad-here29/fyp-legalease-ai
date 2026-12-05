@@ -28,6 +28,7 @@ from app.models.document import Document
 from app.models.enums import CaseStatus, RoleInCase, UserRole
 from app.models.user import User
 from app.schemas.cases import CaseCreate, CaseDetail, CaseDetailsUpdate, CaseRead, CaseTimelineEntry
+from app.services.notification_service import NotificationService
 
 _DETAIL_FIELDS = ("title", "description", "court_code", "filing_date", "case_number",
                   "petitioner", "respondent", "next_hearing_date")
@@ -293,6 +294,11 @@ class CaseService:
         if payload.next_hearing_date:
             self._log(creator.id, "CASE_HEARING_SET", case.id,
                       new_values={"next_hearing_date": payload.next_hearing_date.isoformat()})
+        notes = NotificationService(self.db)
+        if client:
+            notes.client_assigned(case, client.id)
+        if payload.next_hearing_date:
+            notes.hearing_set(case, creator.id)
 
         self.db.commit()
         self.db.refresh(case)
@@ -328,6 +334,7 @@ class CaseService:
             self._log(user.id, "CASE_HEARING_SET", case.id,
                       old_values={"next_hearing_date": old["next_hearing_date"]},
                       new_values={"next_hearing_date": new["next_hearing_date"]})
+            NotificationService(self.db).hearing_set(case, user.id)
         others = {k: v for k, v in new.items() if k != "next_hearing_date"}
         if others:
             self._log(user.id, "CASE_DETAILS_UPDATED", case.id,
@@ -394,6 +401,10 @@ class CaseService:
         )
         if became_assigned:
             self._log_automatic_assignment(user.id, case.id)
+        notes = NotificationService(self.db)
+        notes.client_assigned(case, client.id)
+        if became_assigned:
+            notes.case_status(case, CaseStatus.CREATED.value, CaseStatus.ASSIGNED.value, user.id)
         self.db.commit()
         self.db.refresh(case)
         return case
@@ -418,6 +429,7 @@ class CaseService:
             old_values={"status": previous.value},
             new_values={"status": new_status.value},
         )
+        NotificationService(self.db).case_status(case, previous.value, new_status.value, user.id)
         self.db.commit()
         self.db.refresh(case)
         return case

@@ -65,7 +65,17 @@ async def lifespan(_: FastAPI):
                 logger.warning(f"Judgments warm-up failed: {e}")
         threading.Thread(target=_warm, name="judgments-warm", daemon=True).start()
 
+    # Notifications: the daily hearing-reminder job (app/jobs/hearing_reminders.py).
+    reminder_task = None
+    if settings.NOTIFICATION_JOB_ENABLED:
+        import asyncio
+
+        from app.jobs.hearing_reminders import daily_loop
+        reminder_task = asyncio.create_task(daily_loop())
+
     yield
+    if reminder_task is not None:
+        reminder_task.cancel()
     logger.info(f"Shutting down {settings.APP_NAME}")
 
 
@@ -214,6 +224,7 @@ from app.api.v1 import chat as chat_router
 from app.api.v1 import contracts as contracts_router
 from app.api.v1 import documents as documents_router
 from app.api.v1 import kb as kb_router
+from app.api.v1 import notifications as notifications_router
 from app.api.v1 import research as research_router
 from app.api.v1 import simulator as simulator_router
 
@@ -251,6 +262,11 @@ app.include_router(
     contracts_router.router,
     prefix=f"{settings.API_V1_PREFIX}/contracts",
     tags=["contracts"],
+)
+app.include_router(
+    notifications_router.router,
+    prefix=f"{settings.API_V1_PREFIX}/notifications",
+    tags=["notifications"],
 )
 app.include_router(
     simulator_router.router,

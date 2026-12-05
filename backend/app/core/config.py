@@ -94,6 +94,13 @@ class Settings(BaseSettings):
     SMTP_FROM: str = "noreply@legalease.ai"
     SMTP_TLS: bool = True
 
+    # ===== Notifications (Phase 4B) =====
+    # Notifications are always stored in-app; email goes out only when SMTP is configured, else it is logged.
+    NOTIFICATION_EMAIL: bool = True
+    HEARING_REMINDER_DAYS: int = 2            # remind when the next hearing is this many days away or fewer
+    NOTIFICATION_JOB_ENABLED: bool = True     # the daily hearing-reminder job inside the API process
+    NOTIFICATION_JOB_HOUR_UTC: int = 3        # 03:00 UTC = 08:00 in Pakistan
+
     # ===== RAG =====
     RAG_TOP_K: int = 5
     # Tuned down from 0.7 based on a 78-question real-world eval: at 0.7,

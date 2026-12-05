@@ -35,9 +35,11 @@ from app.core.rate_limit import limit
 from app.db.session import SessionLocal, get_db
 from app.middlewares.audit import write_audit
 from app.middlewares.auth import CurrentUser
+from app.models.case import Case
 from app.models.document import Document, DocumentAnalysis
 from app.models.enums import DocumentType, FileType
 from app.schemas.documents import DocumentAnalysisResult, DocumentRead, UploadCapabilities
+from app.services.notification_service import NotificationService
 from app.services.ocr_service import get_ocr_service, ocr_available
 from app.utils.file_check import check_upload
 
@@ -419,6 +421,8 @@ def analyze_document(
                     new_values={"ner_available": ner_result.available, "reasoning": bool(reasoning_extra),
                                 "review_points": len(risks)},
                     request=request)
+        NotificationService(db).analysis_done(doc.id, doc.file_name, doc.uploaded_by_id,
+                                              db.get(Case, doc.case_id) if doc.case_id else None)
         db.commit()
 
     return DocumentAnalysisResult(
