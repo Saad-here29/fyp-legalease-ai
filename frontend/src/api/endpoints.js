@@ -75,6 +75,12 @@ export const ENDPOINTS = {
     // FR-PS-04: /students/{id}/progress
     progress: (studentId) => `/students/${studentId}/progress`,
   },
+  notifications: {
+    list: "/notifications",
+    unreadCount: "/notifications/unread-count",
+    read: (id) => `/notifications/${id}/read`,
+    readAll: "/notifications/read-all",
+  },
   contracts: {
     list: "/contracts",
     draft: "/contracts/draft",
