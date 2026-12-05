@@ -25,6 +25,7 @@ import SimulatorPage from "@/features/practice-simulator/SimulatorPage";
 import SessionPage from "@/features/practice-simulator/SessionPage";
 import ReportPage from "@/features/practice-simulator/ReportPage";
 import ProgressPage from "@/features/practice-simulator/ProgressPage";
+import CaseBriefPage from "@/features/practice-simulator/CaseBriefPage";
 import NotFoundPage from "@/components/common/NotFoundPage";
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -172,6 +173,10 @@ export default function AppRouter() {
       <Route
         path={ROUTES.PRACTICE_REPORT}
         element={<ProtectedRoute allowedRoles={SIMULATOR_ROLES}><ReportPage /></ProtectedRoute>}
+      />
+      <Route
+        path={ROUTES.PRACTICE_CASE}
+        element={<ProtectedRoute allowedRoles={[ROLES.LAWYER]}><CaseBriefPage /></ProtectedRoute>}
       />
       <Route
         path={ROUTES.PRACTICE_PROGRESS}

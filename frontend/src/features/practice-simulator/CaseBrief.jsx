@@ -19,7 +19,11 @@ export default function CaseBrief({ session, language, onBegin, onLanguage, pend
       <p className="ds-body text-ds-text-2 mt-1">{b.summary}</p>
       <p className="flex items-start gap-3 mt-4 p-4 rounded-ds bg-ds-review-tint text-ds-review ds-body" role="note">
         <TriangleAlert className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
-        <span>Mock case. All names, papers and facts are invented. You act as the advocate; the AI plays everyone else.</span>
+        <span>
+          {session.scenario.real_case
+            ? "Your real case, from its hearing brief. Practice feedback, not legal advice. You act as the advocate; the AI plays everyone else."
+            : "Mock case. All names, papers and facts are invented. You act as the advocate; the AI plays everyone else."}
+        </span>
       </p>
 
       <div className="grid gap-8 mt-8 lg:grid-cols-2">
@@ -36,7 +40,9 @@ export default function CaseBrief({ session, language, onBegin, onLanguage, pend
           <ul className="mt-2 space-y-2 ds-body list-disc pl-5" data-testid="brief-docs">
             {b.documents.map((d) => <li key={d}>{d}</li>)}
           </ul>
-          <p className="ds-meta mt-2">Mock list. Real case documents will come from Document Analysis later.</p>
+          <p className="ds-meta mt-2">
+            {session.scenario.real_case ? "The case documents the brief was made from." : "Mock list. Real case documents will come from Document Analysis later."}
+          </p>
         </section>
 
         <section aria-labelledby="goals" className="ds-section">

@@ -73,6 +73,7 @@ export const ROUTES = Object.freeze({
   PRACTICE_SESSION: "/practice/session/:id",
   PRACTICE_REPORT: "/practice/report/:id",
   PRACTICE_PROGRESS: "/practice/progress",
+  PRACTICE_CASE: "/practice/case/:caseId",      // a real case's hearing brief (assigned lawyer)
 });
 
 // The dashboard a signed-in user belongs on (login, wrong-role redirects,

@@ -23,6 +23,14 @@ export const simulatorApi = {
     client
       .post(ENDPOINTS.simulator.hearings, { hearing_id: hearingId, side, stage, witness_id: witnessId, strictness, language })
       .then((r) => r.data),
+  // A real case (assigned lawyer only): build or read the hearing brief, then start the courtroom from it.
+  buildCaseBrief: ({ caseId, mySide, notes, refresh = false }) =>
+    client
+      .post(ENDPOINTS.simulator.caseBriefs, { case_id: caseId, my_side: mySide, notes, refresh }, MODEL_TIMEOUT)
+      .then((r) => r.data),
+  caseBrief: (caseId) => client.get(ENDPOINTS.simulator.caseBrief(caseId)).then((r) => r.data),
+  startCaseHearing: (caseId, { stage = "called", strictness, language = "en" } = {}) =>
+    client.post(ENDPOINTS.simulator.caseHearing(caseId), { stage, strictness, language }).then((r) => r.data),
   // Move a hearing on: stage is "witnesses" (with witnessId), "final_arguments" or "order" (a model call).
   advance: (id, stage, witnessId) =>
     client.post(ENDPOINTS.simulator.stage(id), { stage, witness_id: witnessId }, MODEL_TIMEOUT).then((r) => r.data),

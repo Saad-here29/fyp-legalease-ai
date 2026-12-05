@@ -408,7 +408,8 @@ def build_judge_system(h: dict[str, Any], side: str, stage: str, strictness: str
     unknown = prompts.UNKNOWN_REPLY[(language, "witness")]
     parts = [
         f"You are role-playing {h['judge']['name']}, the family court judge, in a Pakistani family-law practice exercise. "
-        f"All facts are invented. The user is counsel for {h['parties'][side]['name']}.",
+        + ("The facts come from the advocate's own case file. " if h.get("real_case") else "All facts are invented. ")
+        + f"The user is counsel for {h['parties'][side]['name']}.",
         _case_block(h, side),
         f"OPPOSING PARTY ({opp['name']}, {opp['persona']}) speaks only if you ask them something. Their facts, the only "
         f"ones they have:\n{numbered}\nThey do not know: {'; '.join(selection.does_not_know)}. If a fact is not listed, they "
