@@ -26,7 +26,9 @@ class CaseCreate(APIModel):
 
 
 class CaseDetailsUpdate(APIModel):
-    """PATCH /cases/{id}: only the fields sent are changed; send null to clear one."""
+    """PATCH /cases/{id}: only the fields sent are changed; send null to clear one.
+    Send expected_updated_at (the case's updated_at as last loaded) to get a
+    409 instead of silently overwriting someone else's more recent edit."""
     title: str | None = Field(default=None, min_length=3, max_length=200)
     description: str | None = Field(default=None, max_length=4000)
     court_code: str | None = Field(default=None, max_length=60)
@@ -35,6 +37,7 @@ class CaseDetailsUpdate(APIModel):
     petitioner: str | None = Field(default=None, max_length=200)
     respondent: str | None = Field(default=None, max_length=200)
     next_hearing_date: date | None = None
+    expected_updated_at: datetime | None = None
 
 
 class CaseStatusUpdate(APIModel):

@@ -17,6 +17,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
+    EditConflict,
     IllegalStateTransition,
     NotAuthorized,
     NotFound,
@@ -40,6 +41,12 @@ _ALLOWED_TRANSITIONS: dict[CaseStatus, set[CaseStatus]] = {
     CaseStatus.HEARING_SCHEDULED: {CaseStatus.IN_PROGRESS, CaseStatus.CLOSED},
     CaseStatus.CLOSED: set(),
 }
+
+
+def _bare(dt: datetime) -> datetime:
+    """Strip tzinfo so a naive SQLite-read timestamp and a client-sent one
+    (which may carry a 'Z'/offset) compare as the same instant in UTC."""
+    return dt.astimezone(UTC).replace(tzinfo=None) if dt.tzinfo else dt
 
 
 def _illegal_transition(frm: CaseStatus, to: CaseStatus) -> IllegalStateTransition:
@@ -317,7 +324,9 @@ class CaseService:
                 message="This case is closed.",
                 hint="Closed cases can't be edited.",
             )
-        sent = payload.model_dump(exclude_unset=True)
+        if payload.expected_updated_at is not None and _bare(payload.expected_updated_at) != _bare(case.updated_at):
+            raise EditConflict()
+        sent = payload.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
         if sent.get("title", "") is None:
             raise ValidationFailed(message="A case needs a title.", hint="Enter a title of at least 3 characters.")
 

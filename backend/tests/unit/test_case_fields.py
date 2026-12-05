@@ -7,7 +7,12 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from app.core.exceptions import IllegalStateTransition, NotAuthorized, ValidationFailed
+from app.core.exceptions import (
+    EditConflict,
+    IllegalStateTransition,
+    NotAuthorized,
+    ValidationFailed,
+)
 from app.core.security import hash_password
 from app.models.audit import ActivityLog
 from app.models.enums import CaseStatus, CaseType, UserRole
@@ -97,6 +102,31 @@ def test_null_clears_a_field(db_session, people):
     case = _case(db_session, people["lawyer"], petitioner="A")
     svc.update_details(case.id, CaseDetailsUpdate(petitioner=None), people["lawyer"])
     assert case.petitioner is None
+
+
+def test_two_lawyers_editing_at_once_get_a_clear_conflict(db_session, people):
+    """Two lawyers load the same case, then both edit it. The second save
+    (whose expected_updated_at is now stale) gets 409, not a silent overwrite."""
+    svc = CaseService(db_session)
+    case = _case(db_session, people["lawyer"], petitioner="A")
+    seen_by_both = case.updated_at
+
+    svc.update_details(case.id, CaseDetailsUpdate(petitioner="B", expected_updated_at=seen_by_both), people["lawyer"])
+    assert case.petitioner == "B"
+
+    with pytest.raises(EditConflict):
+        svc.update_details(case.id, CaseDetailsUpdate(petitioner="C", expected_updated_at=seen_by_both),
+                           people["lawyer"])
+    assert case.petitioner == "B"  # the second writer's change never landed
+
+
+def test_edit_without_expected_updated_at_is_not_checked(db_session, people):
+    """Omitting it (older clients, or callers that don't care) skips the check."""
+    svc = CaseService(db_session)
+    case = _case(db_session, people["lawyer"], petitioner="A")
+    svc.update_details(case.id, CaseDetailsUpdate(petitioner="B"), people["lawyer"])
+    svc.update_details(case.id, CaseDetailsUpdate(petitioner="C"), people["lawyer"])
+    assert case.petitioner == "C"
 
 
 def test_title_cannot_be_cleared(db_session, people):
