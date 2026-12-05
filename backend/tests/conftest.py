@@ -32,12 +32,21 @@ from app.main import app  # noqa: E402
 def engine():
     """Fresh in-memory SQLite engine per test — service code calls commit(),
     so we cannot rely on per-test rollback to isolate state. Each test gets
-    its own engine + schema, which is fast for in-memory SQLite."""
-    eng = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    its own engine + schema, which is fast for in-memory SQLite.
+
+    TEST_DATABASE_URL (opt-in) runs the same tests on another database, e.g. a
+    throwaway PostgreSQL database: its tables are created and dropped per test,
+    so never point it at a database holding real data."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url:
+        eng = create_engine(url)
+        Base.metadata.drop_all(bind=eng)          # a previous run that was killed mid-test
+    else:
+        eng = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
     Base.metadata.create_all(bind=eng)
     yield eng
     Base.metadata.drop_all(bind=eng)
