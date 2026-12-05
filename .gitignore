@@ -148,3 +148,8 @@ backend/uploads/
 backend/logs/
 backend/storage/demo/
 .ruff_cache/
+
+# Part D load testing: signed access tokens for throwaway seeded accounts,
+# valid against the server's real SECRET_KEY — never committed.
+backend/tests/load/tokens.json
+backend/tests/load/results/
