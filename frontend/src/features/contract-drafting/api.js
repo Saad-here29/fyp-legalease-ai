@@ -17,4 +17,14 @@ export const contractsApi = {
         version_number: versionNumber ?? null,
       })
       .then((r) => r.data),
+  // PDF export — the API needs the auth cookie, so it's fetched as a blob
+  // (see saveBlob) rather than linked to directly.
+  pdf: (id, versionNumber) =>
+    client.get(ENDPOINTS.contracts.pdf(id, versionNumber), { responseType: "blob" }).then((r) => r.data),
+  diff: (id, fromVersion, toVersion) =>
+    client.get(ENDPOINTS.contracts.diff(id, fromVersion, toVersion)).then((r) => r.data),
+  suggestClauses: (id, versionNumber) =>
+    client
+      .post(ENDPOINTS.contracts.suggestClauses(id), { version_number: versionNumber ?? null })
+      .then((r) => r.data),
 };

@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.ai import prompt_guard
@@ -12,9 +12,11 @@ from app.middlewares.audit import write_audit
 from app.middlewares.auth import CurrentUser
 from app.models.contract import Contract
 from app.schemas.contracts import (
+    ClauseSuggestionsResponse,
     ComplianceCheckResponse,
     ContractCheckComplianceRequest,
     ContractDetail,
+    ContractDiffResponse,
     ContractDraftRequest,
     ContractEditRequest,
     ContractRead,
@@ -146,3 +148,56 @@ def check_compliance(
         unfilled_placeholders=result.get("unfilled_placeholders"),
         checked_at=result["checked_at"],
     )
+
+
+@router.get(
+    "/{contract_id}/pdf",
+    summary="Export a contract version as a PDF",
+)
+def export_pdf(
+    contract_id: uuid.UUID,
+    user: CurrentUser,
+    request: Request,
+    version_number: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    pdf_bytes = ContractService(db).export_pdf(contract_id, user, version_number)
+    _audit(db, request, user, "CONTRACT_PDF_EXPORTED", contract_id, version_number=version_number)
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="contract-{contract_id}.pdf"'})
+
+
+@router.get(
+    "/{contract_id}/diff",
+    response_model=ContractDiffResponse,
+    summary="Line-by-line diff between two saved versions",
+)
+def diff_versions(
+    contract_id: uuid.UUID,
+    user: CurrentUser,
+    from_version: int = Query(),
+    to_version: int = Query(),
+    db: Session = Depends(get_db),
+):
+    return ContractService(db).diff_versions(contract_id, user, from_version, to_version)
+
+
+@router.post(
+    "/{contract_id}/suggest-clauses",
+    response_model=ClauseSuggestionsResponse,
+    summary="Ask the model to draft text for required clauses the compliance check found missing",
+    dependencies=[limit("ai")],
+)
+def suggest_clauses(
+    contract_id: uuid.UUID,
+    user: CurrentUser,
+    request: Request,
+    payload: ContractCheckComplianceRequest | None = None,
+    db: Session = Depends(get_db),
+):
+    result = ContractService(db).suggest_clauses(
+        contract_id, user, payload.version_number if payload else None
+    )
+    _audit(db, request, user, "CONTRACT_CLAUSES_SUGGESTED", contract_id,
+           version_number=result["version_number"], suggested=len(result["suggestions"]))
+    return result
