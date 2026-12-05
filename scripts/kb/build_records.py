@@ -175,7 +175,7 @@ def main() -> int:
             "jurisdiction": "Pakistan", "audience": AUDIENCE.get(title, "general"),
         }
         user = None
-        if title in USER_PDFS:
+        if title in USER_PDFS and (KB / "raw" / USER_PDFS[title]).exists():
             user = user_pdf(USER_PDFS[title], vocab)
             ures = user["result"]
             corpus_rate = chosen[2].detection if chosen else 0.0

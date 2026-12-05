@@ -14,13 +14,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.ai import ner
 from app.ai.client import get_ai_client
 from app.ai.summary_sections import extract_clauses_and_risks
+from app.core import file_crypto
 from app.core.config import settings
 from app.core.exceptions import (
     FileTooLarge,
@@ -30,12 +31,17 @@ from app.core.exceptions import (
     ValidationFailed,
 )
 from app.core.logging import logger
+from app.core.rate_limit import limit
 from app.db.session import SessionLocal, get_db
+from app.middlewares.audit import write_audit
 from app.middlewares.auth import CurrentUser
+from app.models.case import Case
 from app.models.document import Document, DocumentAnalysis
 from app.models.enums import DocumentType, FileType
 from app.schemas.documents import DocumentAnalysisResult, DocumentRead, UploadCapabilities
+from app.services.notification_service import NotificationService
 from app.services.ocr_service import get_ocr_service, ocr_available
+from app.utils.file_check import check_upload
 
 router = APIRouter()
 
@@ -137,12 +143,14 @@ def upload_capabilities(user: CurrentUser):
     response_model=DocumentRead,
     status_code=status.HTTP_201_CREATED,
     summary="Upload a legal document, run OCR, and persist metadata (UC-05)",
+    dependencies=[limit("upload")],
 )
 def upload_document(
     file: UploadFile = File(...),
     case_id: uuid.UUID | None = Form(default=None),
     document_type: DocumentType = Form(default=DocumentType.OTHER),
     user: CurrentUser = None,  # type: ignore[assignment]
+    request: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
 ):
     upload_dir = Path(settings.UPLOAD_DIR)
@@ -173,9 +181,17 @@ def upload_document(
                 sha.update(chunk)
                 out.write(chunk)
 
+        # The bytes must match the extension, and PDFs/DOCX must carry no
+        # active content, before any parser reads the file.
+        check_upload(storage_path, file_type)
+
         # OCR / text extraction
         ocr = get_ocr_service()
         extracted = ocr.extract(storage_path)
+
+        # Encrypted at rest from here on (plain only while it was checked
+        # and read above). No key configured: stays plain.
+        file_crypto.encrypt_in_place(storage_path)
 
         doc = Document(
             case_id=case_id,
@@ -189,6 +205,12 @@ def upload_document(
             extracted_text=extracted or None,
         )
         db.add(doc)
+        db.flush()
+        write_audit(db, user_id=user.id, action="DOCUMENT_UPLOADED", entity_type="document", entity_id=doc.id,
+                    new_values={"file_type": file_type.value, "size_bytes": total,
+                                "case_id": str(case_id) if case_id else None,
+                                "encrypted": file_crypto.is_encrypted(storage_path)},
+                    request=request)
         db.commit()
         db.refresh(doc)
     except BaseException:
@@ -222,6 +244,7 @@ def attach_to_case(
     document_id: uuid.UUID,
     payload: AttachToCaseRequest,
     user: CurrentUser,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     from app.services.case_service import CaseService
@@ -234,6 +257,8 @@ def attach_to_case(
     # Reuse CaseService.get for the RBAC check (lawyer must own the case)
     case = CaseService(db).get(payload.case_id, user)
     doc.case_id = case.id
+    write_audit(db, user_id=user.id, action="DOCUMENT_ATTACHED", entity_type="document", entity_id=doc.id,
+                new_values={"case_id": str(case.id)}, request=request)
     db.commit()
     db.refresh(doc)
 
@@ -290,11 +315,13 @@ _REFERENCE_TYPES = ("caseno", "appealcaseno", "refcase", "ref", "refcourt", "app
     "/{document_id}/analyze",
     response_model=DocumentAnalysisResult,
     summary="LLM summary + clauses/risks, and legal NER (parties, dates, references)",
+    dependencies=[limit("ai")],
 )
 def analyze_document(
     document_id: uuid.UUID,
     user: CurrentUser,
     request_db: Session = Depends(get_db),
+    request: Request = None,  # type: ignore[assignment]  # last: tests call this positionally
 ):
     """Split into three phases so no DB session is held open across the
     slow, synchronous call to the LLM. Supabase's connection pooler will
@@ -321,7 +348,8 @@ def analyze_document(
         if not text.strip():
             # Re-attempt extraction in case it was uploaded before OCR was
             # configured — local/fast, fine to do inside this session.
-            text = get_ocr_service().extract(Path(doc.storage_path)) or ""
+            with file_crypto.plain_copy(Path(doc.storage_path)) as plain:
+                text = get_ocr_service().extract(plain) or ""
             doc.extracted_text = text
             db.commit()
         # Nothing to analyse (e.g. a scanned file with OCR unavailable):
@@ -389,6 +417,12 @@ def analyze_document(
             db.add(analysis)
         doc.summary_text = summary_text
         doc.updated_at = datetime.now(UTC)
+        write_audit(db, user_id=user.id, action="DOCUMENT_ANALYSED", entity_type="document", entity_id=doc.id,
+                    new_values={"ner_available": ner_result.available, "reasoning": bool(reasoning_extra),
+                                "review_points": len(risks)},
+                    request=request)
+        NotificationService(db).analysis_done(doc.id, doc.file_name, doc.uploaded_by_id,
+                                              db.get(Case, doc.case_id) if doc.case_id else None)
         db.commit()
 
     return DocumentAnalysisResult(

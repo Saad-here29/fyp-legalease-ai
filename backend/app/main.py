@@ -36,6 +36,10 @@ async def lifespan(_: FastAPI):
         logger.info("SQLite schema ensured via create_all")
 
 
+    # Practice Simulator: its own SQLite file, simulator tables only.
+    from app.simulator.db import init_db_once
+    init_db_once()
+
     # Legal NER model for Document Analysis (~13 s on CPU): load in a
     # background thread so startup isn't blocked; an analyze request that
     # arrives first waits on the loader's lock instead of failing.
@@ -61,7 +65,17 @@ async def lifespan(_: FastAPI):
                 logger.warning(f"Judgments warm-up failed: {e}")
         threading.Thread(target=_warm, name="judgments-warm", daemon=True).start()
 
+    # Notifications: the daily hearing-reminder job (app/jobs/hearing_reminders.py).
+    reminder_task = None
+    if settings.NOTIFICATION_JOB_ENABLED:
+        import asyncio
+
+        from app.jobs.hearing_reminders import daily_loop
+        reminder_task = asyncio.create_task(daily_loop())
+
     yield
+    if reminder_task is not None:
+        reminder_task.cancel()
     logger.info(f"Shutting down {settings.APP_NAME}")
 
 
@@ -91,6 +105,7 @@ async def app_exception_handler(_, exc: AppException):
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": {"code": exc.code, "message": exc.message, "hint": exc.hint}},
+        headers=getattr(exc, "headers", None),
     )
 
 
@@ -209,7 +224,9 @@ from app.api.v1 import chat as chat_router
 from app.api.v1 import contracts as contracts_router
 from app.api.v1 import documents as documents_router
 from app.api.v1 import kb as kb_router
+from app.api.v1 import notifications as notifications_router
 from app.api.v1 import research as research_router
+from app.api.v1 import simulator as simulator_router
 
 app.include_router(
     auth_router.router,
@@ -245,4 +262,20 @@ app.include_router(
     contracts_router.router,
     prefix=f"{settings.API_V1_PREFIX}/contracts",
     tags=["contracts"],
+)
+app.include_router(
+    notifications_router.router,
+    prefix=f"{settings.API_V1_PREFIX}/notifications",
+    tags=["notifications"],
+)
+app.include_router(
+    simulator_router.router,
+    prefix=f"{settings.API_V1_PREFIX}/simulator",
+    tags=["practice simulator"],
+)
+# FR-PS-04 words the progress URL as /students/{id}/progress.
+app.include_router(
+    simulator_router.students_router,
+    prefix=f"{settings.API_V1_PREFIX}/students",
+    tags=["practice simulator"],
 )

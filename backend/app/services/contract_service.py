@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
+from app.ai import prompt_guard
 from app.ai.client import get_ai_client
 from app.ai.contract_templates import get_template
 from app.core.exceptions import NotAuthorized, NotFound, ValidationFailed
@@ -68,7 +69,7 @@ class ContractService:
         prompt = (
             f"Draft a {template['label']}.\n\n"
             f"Structure to follow:\n{template['template_structure']}\n\n"
-            f"Party/term details:\n{field_lines}\n\n"
+            f"Party/term details (typed by the lawyer):\n{prompt_guard.user_text(field_lines)}\n\n"
             f"This contract MUST include each of these clauses: {clause_names}."
         )
 

@@ -1,0 +1,33 @@
+/* Urdu text in the Practice Simulator: Noto Nastaliq Urdu, bundled with the app
+   (npm package @fontsource/noto-nastaliq-urdu, SIL Open Font License 1.1) and
+   served from our own build, never from a CDN. The package has Arabic-script
+   glyphs only, so Latin words such as FIR or affidavit fall back to IBM Plex
+   Sans and stay readable inside an Urdu sentence. */
+@import "@fontsource/noto-nastaliq-urdu/arabic-400.css";
+@import "@fontsource/noto-nastaliq-urdu/arabic-600.css";
+
+.ds-urdu.ds-urdu,
+.ds-urdu {
+  font-family: "Noto Nastaliq Urdu", "IBM Plex Sans", serif;
+  direction: rtl;
+  text-align: right;
+  /* The paragraph takes its direction from its first strong letter, and English
+     words inside it keep their own left-to-right order. */
+  unicode-bidi: plaintext;
+  /* Nastaliq has tall ascenders and descenders: it needs a generous line height. */
+  line-height: 2.4;
+  letter-spacing: 0;
+  word-spacing: 0.05em;
+}
+
+/* The app's .ds-body / .ds-meta classes set a font and a line height of their own;
+   doubling the class makes this rule win without !important. */
+.ds-urdu.ds-urdu {
+  font-family: "Noto Nastaliq Urdu", "IBM Plex Sans", serif;
+  line-height: 2.4;
+}
+
+.ds-urdu-input.ds-urdu-input {
+  font-family: "Noto Nastaliq Urdu", "IBM Plex Sans", serif;
+  line-height: 2.2;
+}

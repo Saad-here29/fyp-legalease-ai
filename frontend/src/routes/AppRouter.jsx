@@ -21,10 +21,16 @@ import DocumentsPage from "@/features/document-analysis/DocumentsPage";
 import CaseDetailPage from "@/features/case-management/CaseDetailPage";
 import ContractsPage from "@/features/contract-drafting/ContractsPage";
 import ContractDetailPage from "@/features/contract-drafting/ContractDetailPage";
+import SimulatorPage from "@/features/practice-simulator/SimulatorPage";
+import SessionPage from "@/features/practice-simulator/SessionPage";
+import ReportPage from "@/features/practice-simulator/ReportPage";
+import ProgressPage from "@/features/practice-simulator/ProgressPage";
+import CaseBriefPage from "@/features/practice-simulator/CaseBriefPage";
 import NotFoundPage from "@/components/common/NotFoundPage";
 import ProtectedRoute from "./ProtectedRoute";
 
 const ALL_ROLES = [ROLES.LAWYER, ROLES.CLIENT, ROLES.STUDENT];
+const SIMULATOR_ROLES = [ROLES.LAWYER, ROLES.STUDENT];
 
 export default function AppRouter() {
   return (
@@ -153,6 +159,28 @@ export default function AppRouter() {
             <ContractDetailPage />
           </ProtectedRoute>
         }
+      />
+
+      {/* Practice Simulator: lawyers and students */}
+      <Route
+        path={ROUTES.PRACTICE}
+        element={<ProtectedRoute allowedRoles={SIMULATOR_ROLES}><SimulatorPage /></ProtectedRoute>}
+      />
+      <Route
+        path={ROUTES.PRACTICE_SESSION}
+        element={<ProtectedRoute allowedRoles={SIMULATOR_ROLES}><SessionPage /></ProtectedRoute>}
+      />
+      <Route
+        path={ROUTES.PRACTICE_REPORT}
+        element={<ProtectedRoute allowedRoles={SIMULATOR_ROLES}><ReportPage /></ProtectedRoute>}
+      />
+      <Route
+        path={ROUTES.PRACTICE_CASE}
+        element={<ProtectedRoute allowedRoles={[ROLES.LAWYER]}><CaseBriefPage /></ProtectedRoute>}
+      />
+      <Route
+        path={ROUTES.PRACTICE_PROGRESS}
+        element={<ProtectedRoute allowedRoles={SIMULATOR_ROLES}><ProgressPage /></ProtectedRoute>}
       />
 
       <Route path="*" element={<NotFoundPage />} />

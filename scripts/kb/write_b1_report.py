@@ -155,7 +155,7 @@ def main() -> int:
              "  - nullable fields;\n"
              "  - the **index-chunk rule:** at most 120 tokens from one section, counted with the embedding "
              "model's tokenizer, with the `<Title> - s.<N> <Heading>:` prefix inside the 120.\n"
-             "- **Tests:** `backend/app/tests/unit/test_kb_sectioner.py`, 13 tests. That's 12 on small "
+             "- **Tests:** `backend/tests/unit/test_kb_sectioner.py`, 13 tests. That's 12 on small "
              "fixtures, plus a schema check over every built record (skipped when the records haven't been "
              "built).\n\n"
              "## Known limits\n\n"

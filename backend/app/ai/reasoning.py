@@ -39,6 +39,7 @@ from collections import Counter
 from collections.abc import Callable
 from functools import lru_cache
 
+from app.ai import prompt_guard
 from app.core.config import settings
 from app.core.exceptions import AIServiceUnavailable
 from app.core.logging import logger
@@ -345,8 +346,8 @@ def drop_contradicted_absences(points: list[str], doc_text: str) -> tuple[list[s
 def prompt_for(doc_text: str, hint: str, part: tuple[int, int] | None = None) -> str:
     where = (f"This is part {part[0]} of {part[1]} of the document, in order. If this part holds the prayer or "
              "relief sought, include it as an argument of the party asking for it.\n\n") if part and part[1] > 1 else ""
-    return (f"{SCHEMA}\n\n{where}Document type hint from the uploader: {hint}\n\n--- DOCUMENT ---\n{doc_text}\n"
-            "--- END ---")
+    return (f"{SCHEMA}\n\n{where}Document type hint from the uploader: {hint}\n\n"
+            f"{prompt_guard.document(doc_text)}")
 
 
 def parse_json(raw: str) -> dict:

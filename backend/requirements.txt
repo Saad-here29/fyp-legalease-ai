@@ -26,6 +26,8 @@ dnspython>=2.6.1
 # ===== Authentication & security =====
 PyJWT==2.9.0
 bcrypt==4.2.0
+# Fernet encryption of uploaded files at rest (app/core/file_crypto.py)
+cryptography>=43
 
 # ===== AI / NLP =====
 # openai: the client for Groq (OpenAI-compatible API) and the OpenAI fallback
@@ -48,6 +50,10 @@ Pillow==10.4.0
 PyPDF2==3.0.1
 python-docx==1.1.2
 PyMuPDF>=1.24.10
+
+# ===== Practice Simulator: server voices (Microsoft's online read-aloud service) =====
+edge-tts==7.4.2
+rapidfuzz==3.14.3          # glossary-based correction of Urdu transcripts
 
 # ===== Logging =====
 loguru==0.7.2

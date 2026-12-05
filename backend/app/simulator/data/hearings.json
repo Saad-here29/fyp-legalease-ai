@@ -1,0 +1,403 @@
+{
+  "notice": "All names, cases and facts are invented practice material.",
+  "review_status": "mock data, to be reviewed by a lawyer",
+  "hearings": [
+    {
+      "id": "custody_hamza",
+      "title": "Custody of Hamza",
+      "caption": "Kamran v. Mehwish",
+      "topic": "custody_guardianship",
+      "difficulty": "medium",
+      "case_no": "Guardian Case No. 214 of 2026",
+      "court": "Family Court, Islamabad (invented)",
+      "next_hearing_days": 3,
+      "time_limit_minutes": 20,
+      "summary": "A father applies for custody of his seven-year-old son; the mother, who has remarried, opposes.",
+      "judge": {"name": "Judge Nazia Hameed", "gender": "f"},
+      "reader": {"gender": "f"},
+      "claims": {
+        "a": "The mother (respondent) asks that Hamza stay with her: he is settled, doing well at school, and her husband has accepted him in writing.",
+        "b": "The father (applicant) asks for custody: the mother has remarried, he has the means and the family support, and a boy needs his father."
+      },
+      "parties": {
+        "a": {
+          "name": "Mehwish", "gender": "f", "label": "Mother (respondent)", "short": "the mother",
+          "account": [
+            "Hamza (7) has lived with me since we separated two years ago. He is in Grade 2 and his school reports have improved.",
+            "I remarried last year. My husband Adeel has agreed in writing to accept Hamza as a member of the family.",
+            "Kamran travels a lot for work. I do not know who looks after Hamza when he is with his father.",
+            "I want Hamza to stay with me, and I am willing to give Kamran regular contact."
+          ],
+          "documents": ["Hamza's school report cards (Grade 1 and Grade 2)", "Adeel's signed letter accepting Hamza", "My written reply to the application"],
+          "goals": ["Keep Hamza with his mother", "Offer the father a practical contact arrangement", "Show that the child is settled and doing well"],
+          "persona": "Mehwish, 31, a quiet, careful mother who is anxious about losing her son.",
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "She is Hamza's mother and has remarried."},
+            {"id": 2, "visibility": "public", "text": "Hamza has lived with her since the separation two years ago."},
+            {"id": 3, "visibility": "hidden", "text": "Hamza's school reports show steady improvement since the separation.", "triggers": {"en": ["school", "report", "grades", "progress", "education", "studies"], "ur": ["سکول", "اسکول", "رپورٹ", "تعلیم", "پڑھائی"]}},
+            {"id": 4, "visibility": "hidden", "text": "Her new husband Adeel has accepted Hamza in a signed letter.", "triggers": {"en": ["remarri", "stepfather", "step-father", "new husband", "second marriage", "adeel"], "ur": ["دوسری شادی", "سوتیلے", "نئے شوہر", "عدیل"]}},
+            {"id": 5, "visibility": "hidden", "text": "She works part-time as a school teacher, mornings only.", "triggers": {"en": ["work", "job", "income", "employ", "time with the child"], "ur": ["ملازمت", "کام", "آمدنی", "نوکری"]}}
+          ],
+          "does_not_know": ["what the father does on his work trips", "the father's income", "the child's own wishes"]
+        },
+        "b": {
+          "name": "Kamran", "gender": "m", "label": "Father (applicant)", "short": "the father",
+          "account": [
+            "I am Hamza's father and I want custody of my son.",
+            "I work for a cement distributor and travel for work about three weeks a month. My mother looks after Hamza whenever I am away.",
+            "Mehwish has remarried, and a stepfather's home is not the same as his own family's home.",
+            "I can pay for his schooling and I want him to grow up near his father's family."
+          ],
+          "documents": ["Application under the Guardians and Wards Act, 1890", "My travel record", "My salary slips"],
+          "goals": ["Obtain custody of Hamza", "Show a stable home with family support", "Show that the mother's remarriage changes the child's home"],
+          "persona": "Kamran, 35, a businesslike father who is proud, a little defensive, and sure that a boy belongs with his father.",
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "He is Hamza's father and applies for custody."},
+            {"id": 2, "visibility": "public", "text": "He works as a manager at a cement distributor and has a steady salary."},
+            {"id": 3, "visibility": "hidden", "text": "He travels for work about three weeks every month.", "triggers": {"en": ["travel", "away from home", "abroad", "absent", "available", "routine", "schedule", "time with", "trips"], "ur": ["سفر", "غیر حاضر", "وقت"]}},
+            {"id": 4, "visibility": "hidden", "text": "His mother, Hamza's grandmother, looks after the child when he is away.", "triggers": {"en": ["grandmother", "who looks after", "looks after", "care for", "family support", "relatives", "help at home", "your mother"], "ur": ["دادی", "نانی", "دیکھ بھال", "خاندان", "والدہ"]}},
+            {"id": 5, "visibility": "hidden", "text": "He has paid Hamza's school fees only twice in the last year.", "triggers": {"en": ["fee", "fees", "pay", "paid", "expenses", "maintenance", "support the child", "money"], "ur": ["فیس", "خرچ", "ادائیگی", "پیسے", "نان نفقہ"]}},
+            {"id": 6, "visibility": "hidden", "text": "He has seen Hamza on only some weekends in the last six months.", "triggers": {"en": ["see him", "seen him", "weekend", "contact", "meet", "visit", "how often"], "ur": ["ملاقات", "ہفتے", "ملنے", "کتنی بار"]}}
+          ],
+          "does_not_know": ["Hamza's school reports", "the names of Hamza's teachers", "the mother's husband's job"]
+        }
+      },
+      "counsel": {
+        "a": {
+          "name": "Ms Sana Iqbal", "gender": "f",
+          "theory": "Hamza is settled and doing well with his mother. The test is the welfare of the child, not the mother's remarriage, and the father is often away.",
+          "points": ["The welfare of the minor is the test.", "Hamza has lived with his mother since the separation and is improving at school.", "The stepfather has accepted the child in writing.", "The father is away three weeks a month."],
+          "opening": {
+            "en": "My Lady, Hamza has lived with his mother since the separation and is doing well at school. The mother's remarriage has not harmed him; her husband has accepted the child in writing. The test is the welfare of the child, and it is met in his present home.",
+            "ur": "جناب عالی، حمزہ علیحدگی کے بعد سے اپنی والدہ کے پاس ہے اور سکول میں اچھی کارکردگی دکھا رہا ہے۔ والدہ کی دوسری شادی سے بچے کو کوئی نقصان نہیں پہنچا؛ ان کے شوہر نے تحریری طور پر بچے کو قبول کیا ہے۔ کسوٹی بچے کی بہتری ہے، اور وہ اس کے موجودہ گھر میں پوری ہوتی ہے۔"
+          }
+        },
+        "b": {
+          "name": "Mr Tahir Mahmood", "gender": "m",
+          "theory": "The mother has remarried, which changes the child's home. The father has the means and the family support, and a boy of seven needs his father's guidance.",
+          "points": ["The mother's remarriage changes the child's home.", "The father has a stable income and family support.", "A boy belongs with his father as he grows."],
+          "opening": {
+            "en": "My Lady, my client Kamran applies for custody of his son Hamza. The mother has remarried, and that changes the home the child lives in. Our case is that a boy of seven needs his father's guidance, and that my client has the means and the family to provide for him.",
+            "ur": "جناب عالی، میرے موکل کامران اپنے بیٹے حمزہ کی تحویل کی درخواست کر رہے ہیں۔ والدہ نے دوسری شادی کر لی ہے، جس سے بچے کا گھر بدل گیا ہے۔ ہمارا موقف ہے کہ سات سال کے بچے کو باپ کی رہنمائی چاہیے، اور میرے موکل کے پاس وسائل بھی ہیں اور خاندان بھی۔"
+          }
+        }
+      },
+      "witnesses": [
+        {
+          "id": "aunt", "name": "Shaheen Bibi", "gender": "f", "for": "b", "relation": "the father's elder sister",
+          "intro": {"en": "Yes, ask. I am the child's phupho and I will say what I know.", "ur": "جی، پوچھیں۔ میں بچے کی پھوپھی ہوں اور جو دیکھا وہ بتاؤں گی۔"},
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "She is the father's elder sister, lives in Gujrat, and loves the boy."},
+            {"id": 2, "visibility": "public", "text": "She says in her affidavit that Hamza looked thin and untidy on a visit."},
+            {"id": 3, "visibility": "hidden", "text": "She visited only twice in the last year, the last time eight months ago.", "triggers": {"en": ["visit", "how many times", "how often", "last time", "when did you see", "when did you last", "met the child", "stay", "frequency"], "ur": ["ملاقات", "کتنی بار", "آخری بار", "دیکھا", "کب"]}},
+            {"id": 4, "visibility": "hidden", "text": "What she says about neglect mostly comes from what her brother told her.", "triggers": {"en": ["who told", "told you", "brother", "heard", "source", "personally", "own eyes", "own knowledge", "first-hand", "how do you know", "basis", "based on"], "ur": ["کس نے بتایا", "بھائی", "سنا", "ذاتی", "علم", "بنیاد"]}},
+            {"id": 5, "visibility": "hidden", "text": "Hamza's school attendance is almost complete.", "triggers": {"en": ["school", "attendance", "class", "teacher", "education", "study"], "ur": ["سکول", "اسکول", "حاضری", "استاد", "تعلیم"]}},
+            {"id": 6, "visibility": "hidden", "text": "She and the mother's family are in a dispute over a plot.", "triggers": {"en": ["plot", "dispute", "land", "enmity", "quarrel", "hostil", "relations with", "bias", "problem with"], "ur": ["پلاٹ", "جھگڑا", "زمین", "دشمنی", "تنازعہ", "تعلقات"]}}
+          ],
+          "does_not_know": ["the child's school report and the names of his teachers", "where she stayed on her visits", "the mother's job and income", "what happens in the mother's house day to day"]
+        },
+        {
+          "id": "teacher", "name": "Ms Rukhsana Javed", "gender": "f", "for": "a", "relation": "Hamza's class teacher",
+          "intro": {"en": "I am Hamza's class teacher. I will tell the court what I have seen at school.", "ur": "میں حمزہ کی کلاس ٹیچر ہوں۔ جو میں نے سکول میں دیکھا وہ عدالت کو بتاؤں گی۔"},
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "She has taught Hamza in Grade 2 for the whole school year."},
+            {"id": 2, "visibility": "public", "text": "Hamza is a quiet, tidy boy who is usually on time."},
+            {"id": 3, "visibility": "hidden", "text": "His attendance this year is almost complete and his marks have improved.", "triggers": {"en": ["attendance", "marks", "grades", "progress", "improve", "performance"], "ur": ["حاضری", "نمبر", "کارکردگی", "بہتری"]}},
+            {"id": 4, "visibility": "hidden", "text": "The mother attends every parent-teacher meeting; the father came to one of four.", "triggers": {"en": ["parent", "meeting", "father", "attend", "mother", "involved"], "ur": ["والدین", "میٹنگ", "باپ", "والد", "والدہ"]}},
+            {"id": 5, "visibility": "hidden", "text": "She has never seen signs of neglect: his uniform and lunch are always in order.", "triggers": {"en": ["neglect", "thin", "untidy", "uniform", "lunch", "appearance", "clean"], "ur": ["غفلت", "کمزور", "یونیفارم", "صفائی", "لنچ"]}}
+          ],
+          "does_not_know": ["what happens in either home", "the parents' dispute", "the father's work"]
+        }
+      ],
+      "expected": {
+        "a": {
+          "issues_to_raise": ["The welfare of the minor is the test", "The mother's remarriage and the stepfather's written acceptance", "A practical contact arrangement for the father", "The father's absences for work"],
+          "questions_to_ask": ["Who looks after the child when the father travels?", "How often did the father see the child and pay school fees?", "What does the school say about the child?"],
+          "laws_to_cite": ["Guardians and Wards Act, 1890 (welfare of the minor)", "West Pakistan Family Courts Act, 1964"]
+        },
+        "b": {
+          "issues_to_raise": ["The welfare of the minor, as the father can meet it", "The mother's remarriage and what it changes at home", "The father's means and family support", "A fair contact arrangement"],
+          "questions_to_ask": ["Who does the child live with day to day, and who cares for him?", "What does the stepfather's letter really commit him to?", "Is the mother's job compatible with caring for the child?"],
+          "laws_to_cite": ["Guardians and Wards Act, 1890 (welfare of the minor)", "West Pakistan Family Courts Act, 1964"]
+        }
+      },
+      "weak_spots": {
+        "a": ["Remarriage of the mother", "Her working hours"],
+        "b": ["He is away three weeks a month", "Irregular school fees and few visits"]
+      },
+      "learning_goals": ["Open and answer a custody hearing in order", "Test a witness's personal knowledge", "Keep to the welfare of the child"],
+      "retrieval_hints": ["welfare of the minor custody hizanat Pakistan", "mother remarriage custody judgment", "Guardians and Wards Act 1890 section 17"]
+    },
+    {
+      "id": "khula_ayesha",
+      "title": "Khula: dissolution of a marriage",
+      "caption": "Ayesha v. Bilal",
+      "topic": "khula_dissolution",
+      "difficulty": "medium",
+      "case_no": "Family Suit No. 88 of 2026",
+      "court": "Family Court, Lahore (invented)",
+      "next_hearing_days": 6,
+      "time_limit_minutes": 20,
+      "summary": "A wife sues for dissolution of her marriage by khula; the husband denies fault and says the marriage can be saved.",
+      "judge": {"name": "Judge Farhan Saeed", "gender": "m"},
+      "reader": {"gender": "m"},
+      "claims": {
+        "a": "The wife (plaintiff) asks for dissolution by khula: she cannot live with her husband, he stopped maintaining her fourteen months ago and has married again.",
+        "b": "The husband (defendant) denies the allegations: the wife left home without cause, and he wants the marriage to continue."
+      },
+      "parties": {
+        "a": {
+          "name": "Ayesha Nadeem", "gender": "f", "label": "Wife (plaintiff)", "short": "the wife",
+          "account": [
+            "We married in 2017. The nikahnama records a haq mehr of Rs 500,000, which has never been paid.",
+            "My husband Bilal works at a car showroom. He stopped giving me household money about fourteen months ago.",
+            "Eight months ago he married a second wife. He never sent me a written notice of talaq.",
+            "I have lived with my parents for the last four months. I cannot continue the marriage and I want khula."
+          ],
+          "documents": ["Copy of the nikahnama", "My written statement", "Phone messages from Bilal about money"],
+          "goals": ["A decree dissolving the marriage by khula", "Record that the haq mehr was never paid, and decide what to do about it", "Show that reconciliation has been tried and failed"],
+          "persona": "Ayesha, 29, composed but worn out; she answers carefully and does not want to blame anyone loudly.",
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "She married Bilal in 2017 and has lived with her parents for four months."},
+            {"id": 2, "visibility": "public", "text": "She says she cannot continue the marriage."},
+            {"id": 3, "visibility": "hidden", "text": "The haq mehr of Rs 500,000 was never paid.", "triggers": {"en": ["mehr", "dower", "nikahnama", "500,000", "paid"], "ur": ["مہر", "حق مہر", "نکاح نامہ"]}},
+            {"id": 4, "visibility": "hidden", "text": "He stopped household expenses about fourteen months ago.", "triggers": {"en": ["expenses", "maintenance", "money", "nafaqa", "support"], "ur": ["خرچ", "نفقہ", "پیسے"]}},
+            {"id": 5, "visibility": "hidden", "text": "He married again about eight months ago and sent no written notice of talaq.", "triggers": {"en": ["second wife", "married again", "talaq", "notice", "second marriage"], "ur": ["دوسری شادی", "طلاق", "نوٹس"]}}
+          ],
+          "does_not_know": ["her husband's income", "what her husband says to his family"]
+        },
+        "b": {
+          "name": "Bilal Raza", "gender": "m", "label": "Husband (defendant)", "short": "the husband",
+          "account": [
+            "I work at a car showroom in Lahore. My wife Ayesha left my house four months ago without telling me why.",
+            "My income fell after a dispute at the showroom, and I could not send money for a long time.",
+            "I married a second wife eight months ago. I did not apply to the Arbitration Council first.",
+            "I have not paid the Rs 500,000 haq mehr, but I will pay it in instalments. I want Ayesha back."
+          ],
+          "documents": ["My written statement", "Showroom salary record", "Copy of the nikahnama"],
+          "goals": ["Defeat the suit or delay the decree", "Show the marriage can be saved", "Present the wife as having left without cause"],
+          "persona": "Bilal, 33, charming and evasive; he sounds reasonable and never gives a direct answer on money.",
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "He is the husband and works at a car showroom in Lahore."},
+            {"id": 2, "visibility": "public", "text": "He says his wife left home without a reason and he wants the marriage to continue."},
+            {"id": 3, "visibility": "hidden", "text": "He stopped paying household expenses about fourteen months ago, when his income fell.", "triggers": {"en": ["expenses", "maintenance", "money", "nafaqa", "support", "household", "income", "salary"], "ur": ["خرچ", "نفقہ", "پیسے", "آمدنی", "تنخواہ"]}},
+            {"id": 4, "visibility": "hidden", "text": "He married a second wife eight months ago and did not apply to the Arbitration Council first.", "triggers": {"en": ["second wife", "married again", "second marriage", "arbitration", "permission", "another wife"], "ur": ["دوسری شادی", "دوسری بیوی", "اجازت", "ثالثی"]}},
+            {"id": 5, "visibility": "hidden", "text": "He never sent Ayesha a written notice of talaq.", "triggers": {"en": ["talaq", "divorce", "notice", "in writing", "union council", "chairman"], "ur": ["طلاق", "نوٹس", "تحریری"]}},
+            {"id": 6, "visibility": "hidden", "text": "He has not paid the Rs 500,000 haq mehr but offers to pay in instalments.", "triggers": {"en": ["mehr", "dower", "nikahnama", "500,000", "instalment", "pay"], "ur": ["مہر", "حق مہر", "نکاح نامہ", "قسط"]}}
+          ],
+          "does_not_know": ["how Ayesha spends her days at her parents' house", "what Ayesha told her father"]
+        }
+      },
+      "counsel": {
+        "a": {
+          "name": "Ms Hina Farooq", "gender": "f",
+          "theory": "The wife cannot live with the husband: he stopped maintaining her, took a second wife and did not pay the dower. Reconciliation has failed and khula should be granted.",
+          "points": ["The marriage has broken down.", "Non-maintenance for fourteen months.", "A second marriage and no written notice.", "The dower was never paid."],
+          "opening": {
+            "en": "My Lord, my client Ayesha asks for dissolution of her marriage by khula. Her husband stopped maintaining her fourteen months ago and has taken a second wife. She cannot live with him within the limits of the marriage, and reconciliation has failed.",
+            "ur": "جناب عالی، میری موکلہ عائشہ خلع کے ذریعے اپنے نکاح کی تنسیخ چاہتی ہیں۔ شوہر نے چودہ ماہ پہلے خرچ دینا بند کر دیا اور دوسری شادی کر لی۔ وہ ان کے ساتھ ازدواجی حدود میں نہیں رہ سکتیں، اور صلح کی کوشش ناکام ہو چکی ہے۔"
+          }
+        },
+        "b": {
+          "name": "Mr Imtiaz Butt", "gender": "m",
+          "theory": "The wife left the matrimonial home without a valid reason, and the marriage can still be saved. The husband is willing to pay the dower in instalments and to take her back.",
+          "points": ["The wife left home without cause.", "The marriage can be saved; the husband is willing.", "The dower will be paid in instalments.", "A second marriage is not itself a ground against the husband."],
+          "opening": {
+            "en": "My Lord, my client Bilal denies that he wronged his wife. She left home without cause, and he wants the marriage to continue. He is willing to pay the dower in instalments, and the court should first try again for reconciliation.",
+            "ur": "جناب عالی، میرے موکل بلال اس بات سے انکار کرتے ہیں کہ انہوں نے اپنی بیوی کے ساتھ زیادتی کی۔ وہ بغیر کسی وجہ کے گھر چھوڑ گئیں، اور وہ نکاح کو قائم رکھنا چاہتے ہیں۔ وہ مہر قسطوں میں ادا کرنے کو تیار ہیں، اور عدالت کو پہلے ایک بار پھر صلح کی کوشش کرنی چاہیے۔"
+          }
+        }
+      },
+      "witnesses": [
+        {
+          "id": "father", "name": "Nadeem Ahmed", "gender": "m", "for": "a", "relation": "Ayesha's father",
+          "intro": {"en": "I am Ayesha's father. I will tell the court what happened to my daughter.", "ur": "میں عائشہ کا والد ہوں۔ میری بیٹی کے ساتھ جو ہوا وہ عدالت کو بتاؤں گا۔"},
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "He is Ayesha's father; she has lived in his house for four months."},
+            {"id": 2, "visibility": "public", "text": "He is a retired clerk and says Ayesha was unhappy for a long time."},
+            {"id": 3, "visibility": "hidden", "text": "He tried twice to reconcile the couple through the elders, and Bilal did not come to the second meeting.", "triggers": {"en": ["reconcil", "elders", "meeting", "tried", "settle", "jirga"], "ur": ["صلح", "بزرگ", "میٹنگ", "کوشش"]}},
+            {"id": 4, "visibility": "hidden", "text": "He saw no money from Bilal for his daughter's expenses in the last year.", "triggers": {"en": ["money", "expenses", "maintenance", "support", "paid"], "ur": ["خرچ", "نفقہ", "پیسے"]}}
+          ],
+          "does_not_know": ["Bilal's income", "what happened inside the couple's house"]
+        },
+        {
+          "id": "brother", "name": "Waqar Raza", "gender": "m", "for": "b", "relation": "Bilal's elder brother",
+          "intro": {"en": "I am Bilal's brother. I will say what I know about the family.", "ur": "میں بلال کا بھائی ہوں۔ خاندان کے بارے میں جو جانتا ہوں بتاؤں گا۔"},
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "He is Bilal's elder brother and lives in Sheikhupura."},
+            {"id": 2, "visibility": "public", "text": "He says in his affidavit that Ayesha left her husband's house without a reason."},
+            {"id": 3, "visibility": "hidden", "text": "He was not at the house when Ayesha left; he was told about it by Bilal.", "triggers": {"en": ["present", "were you there", "saw", "personally", "who told", "how do you know", "witness"], "ur": ["موجود", "ذاتی", "کس نے بتایا", "کیسے پتا"]}},
+            {"id": 4, "visibility": "hidden", "text": "He attended Bilal's second wedding eight months ago.", "triggers": {"en": ["second wedding", "second marriage", "second wife", "wedding", "attend"], "ur": ["دوسری شادی", "شادی", "شریک"]}},
+            {"id": 5, "visibility": "hidden", "text": "He knows the haq mehr has not been paid.", "triggers": {"en": ["mehr", "dower", "paid", "nikahnama"], "ur": ["مہر", "حق مہر", "ادا"]}}
+          ],
+          "does_not_know": ["the couple's private conversations", "Bilal's exact income"]
+        }
+      ],
+      "expected": {
+        "a": {
+          "issues_to_raise": ["Reconciliation was tried and failed", "Non-maintenance for fourteen months", "The unpaid haq mehr", "The second marriage and the missing notice of talaq"],
+          "questions_to_ask": ["When did you last pay household expenses?", "Did you apply to the Arbitration Council before the second marriage?", "Have you paid any part of the haq mehr?"],
+          "laws_to_cite": ["West Pakistan Family Courts Act, 1964 (reconciliation and khula)", "Dissolution of Muslim Marriages Act, 1939", "Muslim Family Laws Ordinance, 1961 (second marriage)"]
+        },
+        "b": {
+          "issues_to_raise": ["The wife left without cause", "The husband's willingness to reconcile and to pay the dower in instalments", "Whether the wife's allegations are proved by evidence"],
+          "questions_to_ask": ["Who saw the wife leave, and why?", "What evidence is there of non-maintenance?", "What did the wife do to try to reconcile?"],
+          "laws_to_cite": ["West Pakistan Family Courts Act, 1964 (reconciliation and khula)", "Dissolution of Muslim Marriages Act, 1939"]
+        }
+      },
+      "weak_spots": {
+        "a": ["Khula may cost her the dower if the court so orders", "Proof of the fourteen months"],
+        "b": ["He admits the second marriage and the unpaid dower", "No Arbitration Council permission"]
+      },
+      "learning_goals": ["Run a khula hearing from reconciliation to decree", "Put non-maintenance and the second marriage to the husband", "Keep a court's reconciliation duty in view"],
+      "retrieval_hints": ["khula dissolution Family Courts Act reconciliation", "non-maintenance second marriage Arbitration Council", "haq mehr unpaid khula judgment"]
+    },
+    {
+      "id": "maintenance_zainab",
+      "title": "Maintenance and dissolution for non-payment",
+      "caption": "Zainab v. Farooq",
+      "topic": "maintenance",
+      "difficulty": "hard",
+      "case_no": "Family Suit No. 301 of 2026",
+      "court": "Family Court, Faisalabad (invented)",
+      "next_hearing_days": 10,
+      "time_limit_minutes": 20,
+      "summary": "A mother of three sues for maintenance and dissolution; the husband says his shop earns almost nothing.",
+      "judge": {"name": "Judge Tariq Hussain", "gender": "m"},
+      "reader": {"gender": "f"},
+      "claims": {
+        "a": "The wife (plaintiff) says her husband has paid nothing for the household for over a year and asks for maintenance and dissolution.",
+        "b": "The husband (defendant) says his hardware shop earns very little and that he supports the family as he can."
+      },
+      "parties": {
+        "a": {
+          "name": "Zainab Rauf", "gender": "f", "label": "Wife (plaintiff)", "short": "the wife",
+          "account": [
+            "I have three children aged 9, 6 and 3. My husband Farooq runs a hardware shop in Faisalabad.",
+            "He has paid no household money for over a year. I have been feeding the children with my brother's help.",
+            "I want maintenance for me and the children, and dissolution of the marriage."
+          ],
+          "documents": ["Copy of the nikahnama", "Children's birth certificates", "My brother's note of money lent to me"],
+          "goals": ["A maintenance order for the wife and children", "Dissolution on the ground of non-maintenance", "Show that the husband has the means to pay"],
+          "persona": "Zainab, 34, tired and direct; she gives short, factual answers.",
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "She is the mother of three young children and lives in a rented room."},
+            {"id": 2, "visibility": "public", "text": "She says her husband has paid nothing for over a year."},
+            {"id": 3, "visibility": "hidden", "text": "Her brother has been lending her money for food and school fees.", "triggers": {"en": ["brother", "loan", "borrow", "lent", "who pays", "food", "fees"], "ur": ["بھائی", "قرض", "ادھار", "خرچ"]}}
+          ],
+          "does_not_know": ["her husband's real income", "the shop's accounts"]
+        },
+        "b": {
+          "name": "Farooq Rauf", "gender": "m", "label": "Husband (defendant)", "short": "the husband",
+          "account": [
+            "I run a small hardware shop in Faisalabad. Business has been slow.",
+            "I gave my wife money when I could, but I kept no record.",
+            "I do not agree to dissolution; I want my wife and children back."
+          ],
+          "documents": ["Shop licence", "My written statement"],
+          "goals": ["Defeat the suit", "Show that the shop earns very little", "Avoid a large maintenance order"],
+          "persona": "Farooq, 38, guarded, quick to say that times are hard; vague about numbers.",
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "He runs a hardware shop and says business is slow."},
+            {"id": 2, "visibility": "public", "text": "He says he gave his wife money when he could."},
+            {"id": 3, "visibility": "hidden", "text": "He buys stock worth about Rs 300,000 a month from his main supplier.", "triggers": {"en": ["stock", "supplier", "purchase", "buy", "income", "turnover", "earn", "profit"], "ur": ["مال", "سپلائر", "خریداری", "آمدنی", "منافع"]}},
+            {"id": 4, "visibility": "hidden", "text": "He kept no record of any money given to his wife.", "triggers": {"en": ["record", "receipt", "proof", "paid", "gave", "evidence"], "ur": ["ریکارڈ", "رسید", "ثبوت", "دیا"]}},
+            {"id": 5, "visibility": "hidden", "text": "He paid for a family wedding last year.", "triggers": {"en": ["wedding", "spend", "expensive", "gift", "afford"], "ur": ["شادی", "خرچ", "تحفہ"]}}
+          ],
+          "does_not_know": ["the children's school fees", "what his wife spends each month"]
+        }
+      },
+      "counsel": {
+        "a": {
+          "name": "Ms Fatima Khalid", "gender": "f",
+          "theory": "The husband has the means but pays nothing; the wife and children are supported only by her brother. Maintenance should be ordered and the marriage dissolved.",
+          "points": ["No maintenance for over a year.", "The shop turns over large sums.", "Three children depend on the mother."],
+          "opening": {
+            "en": "My Lord, my client Zainab and her three children have received nothing from her husband for over a year. He runs a shop with a steady turnover. We ask for a maintenance order and dissolution of the marriage.",
+            "ur": "جناب عالی، میری موکلہ زینب اور ان کے تین بچوں کو شوہر سے ایک سال سے زیادہ عرصے سے کچھ نہیں ملا۔ وہ ایک چلتی ہوئی دکان چلاتے ہیں۔ ہم نان نفقہ کے حکم اور نکاح کی تنسیخ کی درخواست کرتے ہیں۔"
+          }
+        },
+        "b": {
+          "name": "Mr Asif Mirza", "gender": "m",
+          "theory": "The shop earns little, the husband supported the family as he could, and the wife has not proved non-payment.",
+          "points": ["The shop earns very little.", "The husband gave money when he could.", "The wife has not proved her claim."],
+          "opening": {
+            "en": "My Lord, my client Farooq runs a small shop and business has been slow. He gave his wife what he could, and the plaintiff has not proved her claim. He does not agree to dissolution.",
+            "ur": "جناب عالی، میرے موکل فاروق ایک چھوٹی دکان چلاتے ہیں اور کاروبار مندا رہا ہے۔ انہوں نے بیوی کو جتنا ہو سکا دیا، اور مدعیہ اپنا دعویٰ ثابت نہیں کر سکیں۔ وہ نکاح کی تنسیخ سے متفق نہیں ہیں۔"
+          }
+        }
+      },
+      "witnesses": [
+        {
+          "id": "supplier", "name": "Haider Ali", "gender": "m", "for": "b", "relation": "the husband's main supplier",
+          "intro": {"en": "I supply goods to Farooq's shop. I will say what I know.", "ur": "میں فاروق کی دکان کو مال سپلائی کرتا ہوں۔ جو جانتا ہوں بتاؤں گا۔"},
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "He supplies hardware goods to several shops, including Farooq's."},
+            {"id": 2, "visibility": "public", "text": "He says Farooq pays his bills late."},
+            {"id": 3, "visibility": "hidden", "text": "Farooq buys about Rs 300,000 of stock from him every month.", "triggers": {"en": ["how much", "monthly", "stock", "buy", "purchase", "amount", "turnover"], "ur": ["کتنا", "ماہانہ", "مال", "خریداری"]}},
+            {"id": 4, "visibility": "hidden", "text": "Farooq has never missed an order in the last two years.", "triggers": {"en": ["order", "regular", "missed", "years", "business", "busy"], "ur": ["آرڈر", "باقاعدہ", "کاروبار"]}}
+          ],
+          "does_not_know": ["Farooq's profit", "Farooq's family life"]
+        },
+        {
+          "id": "neighbour", "name": "Rashida Bibi", "gender": "f", "for": "a", "relation": "Zainab's neighbour",
+          "intro": {"en": "I live next door to Zainab. I will say what I have seen.", "ur": "میں زینب کے پڑوس میں رہتی ہوں۔ جو دیکھا وہ بتاؤں گی۔"},
+          "facts": [
+            {"id": 1, "visibility": "public", "text": "She has lived next door to Zainab for five years."},
+            {"id": 2, "visibility": "public", "text": "She says Zainab and the children often have little food."},
+            {"id": 3, "visibility": "hidden", "text": "She has seen Zainab's brother bring groceries every week.", "triggers": {"en": ["brother", "groceries", "who brings", "food", "help"], "ur": ["بھائی", "راشن", "کھانا", "مدد"]}},
+            {"id": 4, "visibility": "hidden", "text": "She has not seen Farooq at the house in the last year.", "triggers": {"en": ["farooq", "husband", "seen him", "visit", "come home"], "ur": ["فاروق", "شوہر", "آتے", "دیکھا"]}}
+          ],
+          "does_not_know": ["the couple's money", "what Farooq earns"]
+        }
+      ],
+      "expected": {
+        "a": {
+          "issues_to_raise": ["No maintenance for over a year", "The husband's means (stock bought, shop turnover)", "Three children depending on the mother", "Dissolution for failure to maintain"],
+          "questions_to_ask": ["How much stock do you buy each month?", "Do you have any record of money given to your wife?", "Who has been feeding the children?"],
+          "laws_to_cite": ["Dissolution of Muslim Marriages Act, 1939 (failure to maintain)", "West Pakistan Family Courts Act, 1964"]
+        },
+        "b": {
+          "issues_to_raise": ["The wife has not proved non-payment", "The shop's real earnings", "The husband's willingness to keep the family together"],
+          "questions_to_ask": ["What proof is there that nothing was paid?", "Who told the wife's witnesses about the husband's income?", "Is the brother's help a loan or a gift?"],
+          "laws_to_cite": ["West Pakistan Family Courts Act, 1964"]
+        }
+      },
+      "weak_spots": {
+        "a": ["The wife cannot show his real income", "Her witnesses did not see the money"],
+        "b": ["He kept no record", "His stock purchases show real turnover"]
+      },
+      "learning_goals": ["Prove means and non-payment through a third-party witness", "Handle a guarded husband", "Argue maintenance for children"],
+      "retrieval_hints": ["maintenance wife children Family Court Pakistan", "failure to maintain dissolution 1939 Act", "husband's means stock supplier evidence"]
+    }
+  ],
+  "demo": [
+    {
+      "id": "hearing-aunt",
+      "title": "Cross-examine the paternal aunt",
+      "hearing": "custody_hamza",
+      "side": "a",
+      "stage": "witnesses",
+      "witness": "aunt",
+      "blurb": "You act for the mother. The father's sister, Shaheen Bibi, is in the witness box. Test what she actually saw."
+    },
+    {
+      "id": "hearing-custody",
+      "title": "The custody hearing",
+      "hearing": "custody_hamza",
+      "side": "a",
+      "stage": "called",
+      "witness": null,
+      "blurb": "You act for the mother. The case is called, the father's counsel opens, you respond, witnesses are examined, you argue, and the judge makes an order."
+    },
+    {
+      "id": "hearing-khula",
+      "title": "The khula hearing",
+      "hearing": "khula_ayesha",
+      "side": "a",
+      "stage": "called",
+      "witness": null,
+      "blurb": "You act for the wife, Ayesha. The husband, Bilal, is the opposing party. From reconciliation to the judge's order."
+    }
+  ]
+}

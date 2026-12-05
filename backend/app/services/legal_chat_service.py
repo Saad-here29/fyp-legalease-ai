@@ -26,7 +26,7 @@ from functools import lru_cache
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai import embeddings, family_index, section_lookup
+from app.ai import embeddings, family_index, prompt_guard, section_lookup
 from app.ai.citation_check import check_citations
 from app.ai.client import get_ai_client
 from app.ai.query_rewrite import rewrite_for_search
@@ -646,7 +646,10 @@ def compose_answer(ai, passages: list[dict], history: list[dict], lang: str, *,
     if any(p.get("status") == "repealed" for p in passages):
         system = system.replace("--- Relevant Pakistani legal authorities", REPEALED_RULE +
                                 "\n\n--- Relevant Pakistani legal authorities", 1)
-    raw_text = ai.chat(history, system=system)
+    # The user's turns go to the model inside delimiters (prompt-injection defence).
+    marked = [{**h, "content": prompt_guard.user_text(h["content"])} if h.get("role") == "user" else h
+              for h in history]
+    raw_text = ai.chat(marked, system=system)
     raw_text = repealed_note(raw_text, passages)
     checked = check_citations(
         raw_text,

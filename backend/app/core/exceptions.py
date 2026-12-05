@@ -100,6 +100,17 @@ class UnsupportedMediaType(AppException):
     hint = "Allowed formats are PDF, DOCX, TXT, PNG, and JPG."
 
 
+class RateLimited(AppException):
+    status_code = 429
+    code = "rate_limited"
+    message = "Too many requests."
+    hint = "Wait a moment and try again."
+
+    def __init__(self, retry_after: int):
+        super().__init__(message=f"Too many requests. Try again in {retry_after} seconds.")
+        self.headers = {"Retry-After": str(retry_after)}
+
+
 class DatabaseUnavailable(AppException):
     status_code = 503
     code = "db_unavailable"

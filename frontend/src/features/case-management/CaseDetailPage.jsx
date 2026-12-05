@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, AlertCircle, Check, ChevronRight } from "lucide-react";
+import { Loader2, AlertCircle, Check, ChevronRight, Gavel } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/store/authStore";
 import { ROLES, ROUTES } from "@/constants";
@@ -28,6 +28,9 @@ const NEXT_STATUS = {
   hearing_scheduled: "closed",
   closed: null,
 };
+
+// The case types the Practice Simulator can rehearse.
+const FAMILY_TYPES = ["divorce", "maintenance", "custody", "inheritance"];
 
 const fmtDateTime = (v) =>
   new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -110,9 +113,16 @@ export default function CaseDetailPage() {
   const nextStatus = NEXT_STATUS[c.status];
   // A closed case takes no new documents.
   const canAddDocuments = isLawyer && c.status !== "closed";
+  // Practice Simulator from this case: the assigned lawyer, on a family case that is still open.
+  const canPractise = isLawyer && c.assigned_lawyer_id === user?.id && FAMILY_TYPES.includes(c.case_type) && c.status !== "closed";
 
   const headerActions = isLawyer && (
     <>
+      {canPractise && (
+        <Link to={ROUTES.PRACTICE_CASE.replace(":caseId", c.id)} className="ds-btn-secondary" data-testid="practise-hearing">
+          <Gavel className="h-5 w-5" aria-hidden="true" /> Practice this hearing
+        </Link>
+      )}
       {canAddDocuments && (
         <label
           className={`ds-btn-secondary cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-ds-ink ${

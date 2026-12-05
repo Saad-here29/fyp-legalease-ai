@@ -80,6 +80,9 @@ class Settings(BaseSettings):
 
     # ===== Storage =====
     UPLOAD_DIR: str = "./uploads"
+    # Fernet key(s) for uploaded files at rest (app/core/file_crypto.py). Comma-separated:
+    # the first encrypts, all decrypt. Empty: new uploads are stored unencrypted.
+    FILE_ENCRYPTION_KEY: str = ""
     MAX_UPLOAD_SIZE_MB: int = 50
     DOC_MAX_SIZE_MB: int = 20
 
@@ -90,6 +93,13 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "noreply@legalease.ai"
     SMTP_TLS: bool = True
+
+    # ===== Notifications (Phase 4B) =====
+    # Notifications are always stored in-app; email goes out only when SMTP is configured, else it is logged.
+    NOTIFICATION_EMAIL: bool = True
+    HEARING_REMINDER_DAYS: int = 2            # remind when the next hearing is this many days away or fewer
+    NOTIFICATION_JOB_ENABLED: bool = True     # the daily hearing-reminder job inside the API process
+    NOTIFICATION_JOB_HOUR_UTC: int = 3        # 03:00 UTC = 08:00 in Pakistan
 
     # ===== RAG =====
     RAG_TOP_K: int = 5
@@ -196,6 +206,27 @@ class Settings(BaseSettings):
     KB_SCRAPED_METADATA_PATH: str = "./storage/kb/faiss_scraped_meta.json"
     KB_SCRAPED_JUDGMENTS_INDEX_PATH: str = "./storage/kb/faiss_scraped_judgments.faiss"
     KB_SCRAPED_JUDGMENTS_METADATA_PATH: str = "./storage/kb/faiss_scraped_judgments_meta.json"
+
+
+    # ===== Rate limits (app/core/rate_limit.py): "requests/seconds" =====
+    # Per signed-in user, or per IP when not signed in. Over the limit: 429 + Retry-After.
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_LOGIN: str = "10/60"     # login, sign-up, OTP and password-reset routes (by IP)
+    RATE_LIMIT_AI: str = "20/60"        # every route that calls the language model
+    RATE_LIMIT_UPLOAD: str = "10/60"    # document uploads
+
+    # ===== Practice Simulator (app/simulator) =====
+    # Its own SQLite file: simulator tables only, whatever DATABASE_URL points at.
+    SIMULATOR_DATABASE_URL: str = "sqlite:///./storage/simulator/simulator.db"
+    # Messages (not exchanges) of history sent with each turn. Short on purpose:
+    # Groq's free tier allows 8,000 tokens a minute for every AI feature.
+    SIMULATOR_HISTORY_MESSAGES: int = 8
+    SIMULATOR_TURN_MAX_TOKENS: int = 450        # reply cap per AI turn (reasoning tokens count)
+    SIMULATOR_FEEDBACK_MAX_TOKENS: int = 1300   # reply cap for the one feedback call
+    SIMULATOR_MAX_USER_TURNS: int = 30          # safety cap per session
+    SIMULATOR_MAX_INPUT_CHARS: int = 1500       # one spoken or typed answer
+    SIMULATOR_TTS_CACHE_DIR: str = "./storage/simulator/tts_cache"   # spoken lines, cached by text and voice
+    SIMULATOR_TTS_TIMEOUT: float = 12.0         # seconds to wait for the voice service, per try
 
 
 @lru_cache

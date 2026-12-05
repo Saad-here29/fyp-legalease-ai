@@ -16,7 +16,7 @@ import re
 
 from sqlalchemy.orm import Session
 
-from app.ai import embeddings
+from app.ai import embeddings, prompt_guard
 from app.ai.client import get_ai_client
 from app.ai.query_rewrite import rewrite_for_search
 from app.core.config import settings
@@ -234,7 +234,7 @@ class ResearchService:
         Relevance). Used by the Research detail page."""
         ai = get_ai_client()
         relevance_hint = (
-            f"\nThe user is researching: \"{user_query}\""
+            f"\nThe user is researching:\n{prompt_guard.user_text(user_query)}"
             if user_query
             else ""
         )
@@ -253,7 +253,7 @@ class ResearchService:
             "Relevance: <how this applies to the user's research>"
             f"{relevance_hint}\n\n"
             f"SOURCE: {source or 'Pakistani legal corpus'}\n"
-            f"PASSAGE:\n{text[:6000]}"
+            f"PASSAGE:\n{prompt_guard.document(text[:6000])}"
         )
         history = [{"role": "user", "content": prompt}]
         raw = ai.chat(history)

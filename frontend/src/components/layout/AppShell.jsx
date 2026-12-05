@@ -8,6 +8,7 @@ import {
   FileText,
   PenLine,
   Library,
+  Gavel,
   LogOut,
   Menu,
   X,
@@ -16,6 +17,7 @@ import { useAuthStore } from "@/store/authStore";
 import { authApi } from "@/features/auth/api";
 import { ROLES, ROUTES } from "@/constants";
 import Wordmark from "@/components/common/Wordmark";
+import NotificationBell from "@/features/notifications/NotificationBell";
 
 // Shared shell for every internal (authenticated) page — design system v1
 // (docs/architecture/STYLE_GUIDE.md; sidebar per docs/architecture/design_reference page 7). The shell
@@ -23,8 +25,9 @@ import Wordmark from "@/components/common/Wordmark";
 // action sit at the top of the content column, as in the Cases mockup.
 //
 // Nav lists only modules that exist. Placeholder routes (clients, schedule,
-// notifications, library, progress, practice simulator, profile) stay
+// library, progress, profile) stay
 // routable but are not linked — no UI for features that aren't built.
+// Notifications have no page: the bell (NotificationBell) sits in the sidebar header and the mobile bar.
 
 const NAV_BY_ROLE = {
   [ROLES.LAWYER]: [
@@ -35,6 +38,7 @@ const NAV_BY_ROLE = {
     { to: ROUTES.KNOWLEDGE_BASE, label: "Knowledge Base", icon: Library },
     { to: ROUTES.DOCUMENTS, label: "Documents", icon: FileText },
     { to: ROUTES.CONTRACTS, label: "Contracts", icon: PenLine },
+    { to: ROUTES.PRACTICE, label: "Practice Simulator", icon: Gavel },
   ],
   [ROLES.CLIENT]: [
     { to: ROUTES.CLIENT_DASHBOARD, label: "Dashboard", icon: Home },
@@ -50,6 +54,7 @@ const NAV_BY_ROLE = {
     { to: ROUTES.CHATBOT, label: "AI Chat", icon: MessageSquare },
     { to: ROUTES.RESEARCH, label: "Research", icon: Search },
     { to: ROUTES.KNOWLEDGE_BASE, label: "Knowledge Base", icon: Library },
+    { to: ROUTES.PRACTICE, label: "Practice Simulator", icon: Gavel },
   ],
 };
 
@@ -100,8 +105,10 @@ function Sidebar({ user, onNavigate, onSignOut }) {
     <div className="relative h-full flex flex-col bg-ds-ink text-ds-paper font-ds-sans overflow-hidden">
       <SidebarArches />
 
-      <div className="relative px-6 pt-7 pb-8">
+      <div className="relative px-6 pt-7 pb-8 flex items-center justify-between gap-2">
         <Wordmark onInk />
+        {/* Desktop only: below lg the bell sits in the ink bar beside the menu button. */}
+        <div className="hidden lg:block -mr-3"><NotificationBell /></div>
       </div>
 
       <nav className="relative flex-1 px-3 overflow-y-auto" aria-label="Main">
@@ -188,6 +195,8 @@ export default function AppShell({ title, subtitle, eyebrow, headerActions, band
       {/* Below lg: ink bar with a menu button; the sidebar opens as a drawer. */}
       <div className="lg:hidden flex items-center justify-between h-16 px-4 bg-ds-ink">
         <Wordmark onInk />
+        <div className="flex items-center gap-1">
+        <NotificationBell />
         <button
           onClick={() => setMenuOpen(true)}
           className="h-11 w-11 flex items-center justify-center text-ds-paper rounded-ds hover:bg-ds-ink-2"
@@ -195,6 +204,7 @@ export default function AppShell({ title, subtitle, eyebrow, headerActions, band
         >
           <Menu className="h-6 w-6" />
         </button>
+        </div>
       </div>
       {menuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">

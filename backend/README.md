@@ -65,9 +65,9 @@ pytest            # 213 tests: in-memory SQLite, no AI calls (model code is stub
 ruff check app
 ```
 
-- **Shared fixtures:** `app/tests/conftest.py` has the database and `client`
+- **Shared fixtures:** `tests/conftest.py` has the database and `client`
   fixtures.
-- **Unit tests:** in `app/tests/unit/`.
+- **Unit tests:** in `tests/unit/`.
 - **HTTP tests:** some unit-folder tests go through FastAPI's TestClient.
   The two top-level files (`test_health.py`, `test_api_docs.py`) are HTTP
   tests too.
