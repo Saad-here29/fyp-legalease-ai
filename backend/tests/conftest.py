@@ -2,9 +2,20 @@
 
 import os
 
+from cryptography.fernet import Fernet
+
 # TestClient runs the app lifespan, which would start loading the 539 MB NER
 # model for every test client. Off by default; test_ner.py opts back in.
 os.environ.setdefault("NER_ENABLED", "false")
+
+# The suite must not depend on whatever FILE_ENCRYPTION_KEY (if any) is set
+# in the developer's own .env: forced to a fixed key here, before settings
+# are loaded, so uploads are always encrypted in tests regardless of the
+# local environment. Individual tests that need the "no key configured"
+# case (e.g. tests/security/test_file_encryption.py) monkeypatch it back to
+# "" for just that test.
+TEST_FILE_ENCRYPTION_KEY = Fernet.generate_key().decode()
+os.environ["FILE_ENCRYPTION_KEY"] = TEST_FILE_ENCRYPTION_KEY
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
