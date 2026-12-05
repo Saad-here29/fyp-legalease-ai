@@ -13,11 +13,17 @@ const FIELDS = [
   ["petitioner", "Petitioner / plaintiff", "text", 200],
   ["respondent", "Respondent / defendant", "text", 200],
   ["filing_date", "Filing date", "date"],
-  ["next_hearing_date", "Next hearing", "date"],
+  ["next_hearing_date", "Next hearing date", "date"],
+  ["next_hearing_time", "Next hearing time", "time"],
+  ["hearing_venue", "Hearing venue", "text", 200],
 ];
 
 export default function CaseDetailsForm({ c, onDone }) {
-  const initial = Object.fromEntries([...FIELDS.map(([k]) => [k, c[k] || ""]), ["description", c.description || ""]]);
+  const initial = Object.fromEntries([
+    // next_hearing_time comes back as "HH:MM:SS"; a <input type="time"> wants "HH:MM".
+    ...FIELDS.map(([k]) => [k, k === "next_hearing_time" ? (c[k] || "").slice(0, 5) : c[k] || ""]),
+    ["description", c.description || ""],
+  ]);
   const [values, setValues] = useState(initial);
   const set = (k) => (e) => setValues((v) => ({ ...v, [k]: e.target.value }));
 

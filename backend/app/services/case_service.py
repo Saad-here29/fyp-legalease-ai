@@ -29,10 +29,12 @@ from app.models.document import Document
 from app.models.enums import CaseStatus, RoleInCase, UserRole
 from app.models.user import User
 from app.schemas.cases import CaseCreate, CaseDetail, CaseDetailsUpdate, CaseRead, CaseTimelineEntry
+from app.services.hearing_text import hearing_phrase, hearing_snapshot
 from app.services.notification_service import NotificationService
 
 _DETAIL_FIELDS = ("title", "description", "court_code", "filing_date", "case_number",
-                  "petitioner", "respondent", "next_hearing_date")
+                  "petitioner", "respondent", "next_hearing_date", "next_hearing_time", "hearing_venue")
+_HEARING_FIELDS = frozenset({"next_hearing_date", "next_hearing_time", "hearing_venue"})
 
 _ALLOWED_TRANSITIONS: dict[CaseStatus, set[CaseStatus]] = {
     CaseStatus.CREATED: {CaseStatus.ASSIGNED, CaseStatus.IN_PROGRESS, CaseStatus.CLOSED},
@@ -175,14 +177,19 @@ class CaseService:
                     )
                 )
             elif log.action == "CASE_HEARING_SET":
-                new_date = (log.new_values or {}).get("next_hearing_date")
-                old_date = (log.old_values or {}).get("next_hearing_date")
+                new_vals, old_vals = log.new_values or {}, log.old_values or {}
+                new_phrase = hearing_phrase(
+                    new_vals.get("next_hearing_date"), new_vals.get("next_hearing_time"), new_vals.get("hearing_venue")
+                )
+                old_phrase = hearing_phrase(
+                    old_vals.get("next_hearing_date"), old_vals.get("next_hearing_time"), old_vals.get("hearing_venue")
+                )
                 entries.append(
                     CaseTimelineEntry(
                         timestamp=log.created_at,
                         kind="HEARING",
-                        title=f"Next hearing: {new_date}" if new_date else "Next hearing date removed",
-                        description=f"Was {old_date}" if old_date else None,
+                        title=f"Hearing on {new_phrase}" if new_phrase else "Next hearing date removed",
+                        description=f"Was {old_phrase}" if old_phrase else None,
                         actor_name=actor_name,
                     )
                 )
@@ -271,6 +278,8 @@ class CaseService:
             petitioner=payload.petitioner,
             respondent=payload.respondent,
             next_hearing_date=payload.next_hearing_date,
+            next_hearing_time=payload.next_hearing_time,
+            hearing_venue=payload.hearing_venue,
             assigned_lawyer_id=creator.id,
             client_id=client.id if client else None,
             status=CaseStatus.ASSIGNED if client else CaseStatus.CREATED,
@@ -302,7 +311,7 @@ class CaseService:
             self._log_automatic_assignment(creator.id, case.id)
         if payload.next_hearing_date:
             self._log(creator.id, "CASE_HEARING_SET", case.id,
-                      new_values={"next_hearing_date": payload.next_hearing_date.isoformat()})
+                      new_values=hearing_snapshot(case))
         notes = NotificationService(self.db)
         if client:
             notes.client_assigned(case, client.id)
@@ -330,9 +339,25 @@ class CaseService:
         if sent.get("title", "") is None:
             raise ValidationFailed(message="A case needs a title.", hint="Enter a title of at least 3 characters.")
 
+        # Clearing the date clears time and venue too — neither can outlive
+        # the date it belongs to.
+        if "next_hearing_date" in sent and sent["next_hearing_date"] is None:
+            sent["next_hearing_time"] = None
+            sent["hearing_venue"] = None
+
+        resulting_date = sent.get("next_hearing_date", case.next_hearing_date)
+        resulting_time = sent.get("next_hearing_time", case.next_hearing_time)
+        resulting_venue = sent.get("hearing_venue", case.hearing_venue)
+        if resulting_date is None and (resulting_time is not None or resulting_venue):
+            raise ValidationFailed(
+                message="A hearing time or venue needs a hearing date.",
+                hint="Set a hearing date, or clear the time/venue too.",
+            )
+
         def show(v):
             return v.isoformat() if hasattr(v, "isoformat") else v
 
+        old_hearing = hearing_snapshot(case)
         old, new = {}, {}
         for field in _DETAIL_FIELDS:
             if field in sent and sent[field] != getattr(case, field):
@@ -341,12 +366,11 @@ class CaseService:
         if not new:
             return case
         case.updated_at = datetime.now(UTC)
-        if "next_hearing_date" in new:
+        if _HEARING_FIELDS & new.keys():
             self._log(user.id, "CASE_HEARING_SET", case.id,
-                      old_values={"next_hearing_date": old["next_hearing_date"]},
-                      new_values={"next_hearing_date": new["next_hearing_date"]})
+                      old_values=old_hearing, new_values=hearing_snapshot(case))
             NotificationService(self.db).hearing_set(case, user.id)
-        others = {k: v for k, v in new.items() if k != "next_hearing_date"}
+        others = {k: v for k, v in new.items() if k not in _HEARING_FIELDS}
         if others:
             self._log(user.id, "CASE_DETAILS_UPDATED", case.id,
                       old_values={k: old[k] for k in others}, new_values=others)
