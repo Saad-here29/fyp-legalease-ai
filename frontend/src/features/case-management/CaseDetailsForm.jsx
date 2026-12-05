@@ -27,10 +27,13 @@ export default function CaseDetailsForm({ c, onDone }) {
       toast.success("Case details saved.");
       onDone(true);
     },
-    onError: (e) =>
+    onError: (e) => {
+      const isConflict = e?.response?.data?.error?.code === "edit_conflict";
       toast.error(e?.response?.data?.error?.message || "Could not save the details.", {
         description: e?.response?.data?.error?.hint,
-      }),
+      });
+      if (isConflict) onDone(true); // someone else's save landed — refetch and show the current details
+    },
   });
 
   const submit = (e) => {
@@ -41,7 +44,7 @@ export default function CaseDetailsForm({ c, onDone }) {
         .map(([k, v]) => [k, v.trim() || null])
     );
     if (Object.keys(changed).length === 0) return onDone(false);
-    save.mutate(changed);
+    save.mutate({ ...changed, expected_updated_at: c.updated_at });
   };
 
   return (

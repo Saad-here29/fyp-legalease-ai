@@ -64,3 +64,26 @@ class ComplianceCheckResponse(APIModel):
     # None on results stored before this check existed.
     unfilled_placeholders: list[str] | None = None
     checked_at: datetime
+
+
+class DiffLine(APIModel):
+    op: str  # "unchanged" | "added" | "removed"
+    text: str
+
+
+class ContractDiffResponse(APIModel):
+    contract_id: uuid.UUID
+    from_version: int
+    to_version: int
+    lines: list[DiffLine]
+
+
+class ClauseSuggestion(APIModel):
+    name: str
+    suggested_text: str
+
+
+class ClauseSuggestionsResponse(APIModel):
+    contract_id: uuid.UUID
+    version_number: int
+    suggestions: list[ClauseSuggestion]

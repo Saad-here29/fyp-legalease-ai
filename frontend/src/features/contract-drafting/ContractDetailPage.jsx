@@ -7,6 +7,7 @@ import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/store/authStore";
 import { ROLES, ROUTES } from "@/constants";
 import Markdown from "@/lib/Markdown";
+import { saveBlob } from "@/features/knowledge-base/api";
 import { contractsApi } from "./api";
 import { CONTRACT_TEMPLATES } from "./templates";
 
@@ -28,6 +29,9 @@ export default function ContractDetailPage() {
   const [selected, setSelected] = useState(null);
   const [fresh, setFresh] = useState(null);
   const [draftText, setDraftText] = useState(null); // non-null while editing
+  const [diffAgainst, setDiffAgainst] = useState(null); // version_number being compared with the active one
+  const [diff, setDiff] = useState(null);
+  const [suggestions, setSuggestions] = useState(null); // null = not fetched; [] = fetched, none missing
 
   const contractQuery = useQuery({ queryKey: ["contract", id], queryFn: () => contractsApi.get(id) });
   const versionsQuery = useQuery({
@@ -72,6 +76,25 @@ export default function ContractDetailPage() {
       }),
   });
 
+  const exportPdf = useMutation({
+    mutationFn: (versionNumber) => contractsApi.pdf(id, versionNumber),
+    onSuccess: (data, versionNumber) => saveBlob(data, `contract-${id}-v${versionNumber}.pdf`),
+    onError: () => toast.error("Could not export the PDF."),
+  });
+
+  const compare = useMutation({
+    mutationFn: ({ from, to }) => contractsApi.diff(id, from, to),
+    onSuccess: setDiff,
+    onError: () => toast.error("Could not compare these versions."),
+  });
+
+  const suggestClauses = useMutation({
+    mutationFn: (versionNumber) => contractsApi.suggestClauses(id, versionNumber),
+    onSuccess: (result) => setSuggestions(result.suggestions),
+    onError: (e) =>
+      toast.error(e?.response?.data?.error?.message || "Could not get clause suggestions."),
+  });
+
   const back = <Link to={ROUTES.CONTRACTS} className="ds-link font-medium">Contracts</Link>;
 
   if (contractQuery.isLoading || contractQuery.isError) {
@@ -104,7 +127,12 @@ export default function ContractDetailPage() {
       title={contract.title || label}
       subtitle={`${label} · version ${active.version_number} · ${fmtDateTime(active.created_at)}`}
       headerActions={
-        isLawyer && (
+        <>
+          <button className="ds-btn-secondary" disabled={exportPdf.isPending}
+            onClick={() => exportPdf.mutate(active.version_number)}>
+            {exportPdf.isPending ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Exporting" /> : "Export PDF"}
+          </button>
+          {isLawyer && (
           <>
           {draftText === null ? (
             <button className="ds-btn-secondary" onClick={() => setDraftText(active.content)}>
@@ -138,8 +166,21 @@ export default function ContractDetailPage() {
             )}
           </button>
           )}
+          {draftText === null && (
+          <button className="ds-btn-secondary" disabled={suggestClauses.isPending}
+            onClick={() => { setSuggestions(null); suggestClauses.mutate(active.version_number); }}>
+            {suggestClauses.isPending ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Thinking…
+              </>
+            ) : (
+              "Suggest missing clauses"
+            )}
+          </button>
+          )}
           </>
-        )
+          )}
+          </>
       }
     >
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
@@ -156,10 +197,20 @@ export default function ContractDetailPage() {
               className="ds-input py-3 font-mono text-[14px] leading-[22px]"
             />
           </div>
+        ) : diff ? (
+          <div className="min-w-0">
+            <div className="flex items-center justify-between pb-3">
+              <p className="ds-label">Version {diff.from_version} → Version {diff.to_version}</p>
+              <button className="ds-btn-secondary" onClick={() => { setDiff(null); setDiffAgainst(null); }}>
+                Close comparison
+              </button>
+            </div>
+            <DiffView lines={diff.lines} />
+          </div>
         ) : (
         <article className="bg-ds-sheet border border-ds-rule rounded-ds px-6 sm:px-12 py-10 min-w-0">
           <Markdown
-           
+
             className="font-ds-serif text-[18px] leading-[30px] prose-headings:font-ds-serif prose-headings:font-medium
               prose-h1:text-center prose-h1:uppercase prose-h1:tracking-[0.12em] prose-h1:text-[22px]"
           >
@@ -170,6 +221,8 @@ export default function ContractDetailPage() {
 
         <aside className="space-y-10">
           <Compliance result={compliance} isLawyer={isLawyer} />
+
+          {suggestions !== null && <SuggestedClauses suggestions={suggestions} />}
 
           <section>
             <h2 className="ds-h4 pb-3 border-b-2 border-ds-ink">Version history</h2>
@@ -182,7 +235,7 @@ export default function ContractDetailPage() {
                   return (
                     <li key={v.id} className="border-b border-ds-rule">
                       <button
-                        onClick={() => setSelected(v.version_number)}
+                        onClick={() => { setSelected(v.version_number); setDiff(null); setSuggestions(null); }}
                         aria-current={on ? "true" : undefined}
                         className={`relative w-full text-left py-3 pl-4 pr-2 min-h-[56px] ${on ? "bg-ds-sheet" : "hover:bg-ds-sheet/60"}
                           focus-visible:outline focus-visible:outline-2 focus-visible:outline-ds-ink`}
@@ -191,6 +244,19 @@ export default function ContractDetailPage() {
                         <span className={`block font-ds-sans text-[16px] ${on ? "font-semibold" : ""}`}>Version {v.version_number}</span>
                         <span className="ds-meta">{fmtDateTime(v.created_at)}</span>
                       </button>
+                      {!on && (
+                        <button
+                          className="ds-link text-[13px] pl-4 pb-2 -mt-1 block"
+                          disabled={compare.isPending && diffAgainst === v.version_number}
+                          onClick={() => {
+                            setDiffAgainst(v.version_number);
+                            const [from, to] = [v.version_number, active.version_number].sort((a, b) => a - b);
+                            compare.mutate({ from, to });
+                          }}
+                        >
+                          Compare with version {active.version_number}
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -204,6 +270,47 @@ export default function ContractDetailPage() {
 
 // Snippets are cut from the markdown contract text; drop the markup.
 const plain = (s) => s.replace(/\*\*|__|`|^#+\s*/gm, "").replace(/\s+/g, " ").trim();
+
+const DIFF_STYLE = {
+  added: "bg-ds-pass-tint",
+  removed: "bg-ds-seal-tint line-through text-ds-text-2",
+  unchanged: "",
+};
+const DIFF_SIGN = { added: "+", removed: "−", unchanged: " " };
+
+function DiffView({ lines }) {
+  if (!lines.length) return <p className="ds-body text-ds-text-2">These versions are identical.</p>;
+  return (
+    <pre className="font-mono text-[13px] leading-[22px] whitespace-pre-wrap border border-ds-rule rounded-ds p-4 bg-ds-sheet">
+      {lines.map((l, i) => (
+        <div key={i} className={`${DIFF_STYLE[l.op]} px-1`}>
+          <span className="select-none text-ds-text-2 mr-2">{DIFF_SIGN[l.op]}</span>
+          {l.text || " "}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+function SuggestedClauses({ suggestions }) {
+  return (
+    <section>
+      <h2 className="ds-h3">Suggested clauses</h2>
+      {suggestions.length === 0 ? (
+        <p className="ds-body text-ds-text-2 mt-2">No required clauses are missing from this version.</p>
+      ) : (
+        <ul className="mt-3 space-y-4">
+          {suggestions.map((s) => (
+            <li key={s.name} className="border-t border-ds-rule pt-3">
+              <p className="font-ds-sans font-semibold text-[15px]">{s.name}</p>
+              <p className="ds-body text-ds-text-2 mt-1">{s.suggested_text}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function Compliance({ result, isLawyer }) {
   if (!result) {

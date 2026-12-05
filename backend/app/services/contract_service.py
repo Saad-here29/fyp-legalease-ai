@@ -29,6 +29,33 @@ from app.utils.placeholders import find_unfilled_placeholders
 
 _SNIPPET_RADIUS = 60
 
+
+def _parse_suggestions(raw: str, missing: list[dict]) -> list[dict]:
+    """The model's JSON array of {name, suggested_text}, tolerant of a
+    ```json fenced reply. Falls back to a generic one-liner per missing
+    clause if the model didn't return usable JSON — a suggestion is
+    advisory, so it degrades instead of failing the request."""
+    import json
+    import re
+
+    match = re.search(r"\[.*\]", raw, re.DOTALL)
+    candidate = match.group(0) if match else raw
+    try:
+        parsed = json.loads(candidate)
+        out = [
+            {"name": str(item["name"]), "suggested_text": str(item["suggested_text"]).strip()}
+            for item in parsed
+            if isinstance(item, dict) and item.get("name") and item.get("suggested_text")
+        ]
+        if out:
+            return out
+    except (json.JSONDecodeError, KeyError, TypeError):
+        pass
+    return [
+        {"name": c["name"], "suggested_text": f"[Add a {c['name'].lower()} covering: {', '.join(c['keywords'])}.]"}
+        for c in missing
+    ]
+
 _SYSTEM_PROMPT = (
     "You are a legal drafting assistant. Produce a complete, professional "
     "contract in plain prose (not a fill-in-the-blank template) based on the "
@@ -157,6 +184,82 @@ class ContractService:
         self.db.commit()
         self.db.refresh(version)
         return version
+
+    # ----- PDF export ------------------------------------------------------
+
+    def export_pdf(self, contract_id: uuid.UUID, user: User, version_number: int | None = None) -> bytes:
+        from app.services.contract_pdf import render_contract_pdf
+
+        contract = self.get(contract_id, user)
+        version = self._get_version(contract, version_number)
+        template = get_template(contract.contract_type)
+        title = contract.title or template["label"]
+        meta = [f"Version {version.version_number} — created {version.created_at:%Y-%m-%d}"]
+        return render_contract_pdf(title, meta, version.content)
+
+    # ----- Version diff --------------------------------------------------
+
+    def diff_versions(
+        self, contract_id: uuid.UUID, user: User, from_version: int, to_version: int
+    ) -> dict:
+        """Line-by-line diff between two saved versions (stdlib difflib,
+        no AI call)."""
+        import difflib
+
+        contract = self.get(contract_id, user)
+        old = self._get_version(contract, from_version)
+        new = self._get_version(contract, to_version)
+        lines = []
+        for raw in difflib.ndiff(old.content.splitlines(), new.content.splitlines()):
+            marker, text = raw[0], raw[2:]
+            if marker == "?":
+                continue
+            op = {" ": "unchanged", "+": "added", "-": "removed"}[marker]
+            lines.append({"op": op, "text": text})
+        return {
+            "contract_id": contract.id,
+            "from_version": old.version_number,
+            "to_version": new.version_number,
+            "lines": lines,
+        }
+
+    # ----- Clause suggestions --------------------------------------------
+
+    def suggest_clauses(
+        self, contract_id: uuid.UUID, user: User, version_number: int | None = None
+    ) -> dict:
+        """Clauses the template requires but the deterministic compliance
+        check didn't find (see check_compliance) get a short drafted clause
+        from the model to fill the gap. No AI call at all when nothing is
+        missing."""
+        contract = self._get_for_action(contract_id, user, action="get clause suggestions for")
+        version = self._get_version(contract, version_number)
+        template = get_template(contract.contract_type)
+        text_lower = version.content.lower()
+
+        missing = [
+            clause for clause in template["required_clauses"]
+            if not any(kw.lower() in text_lower for kw in clause["keywords"])
+        ]
+        if not missing:
+            return {"contract_id": contract.id, "version_number": version.version_number, "suggestions": []}
+
+        names = ", ".join(c["name"] for c in missing)
+        prompt = (
+            f"This {template['label']} is missing the following required clause(s): {names}.\n\n"
+            f"Current contract text:\n{prompt_guard.user_text(version.content[:4000])}\n\n"
+            "For each missing clause, write one short, professional clause (2-4 sentences) that "
+            "could be inserted into this contract to cover it. Respond with ONLY a JSON array, "
+            'one object per missing clause, each shaped {"name": "...", "suggested_text": "..."}. '
+            "No other text."
+        )
+        ai = get_ai_client()
+        raw = ai.chat(
+            [{"role": "user", "content": prompt}],
+            system="You are a legal drafting assistant. Respond with JSON only, no commentary.",
+        )
+        suggestions = _parse_suggestions(raw, missing)
+        return {"contract_id": contract.id, "version_number": version.version_number, "suggestions": suggestions}
 
     # ----- Read --------------------------------------------------------
 

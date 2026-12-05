@@ -87,5 +87,10 @@ export const ENDPOINTS = {
     byId: (id) => `/contracts/${id}`,
     versions: (id) => `/contracts/${id}/versions`,
     checkCompliance: (id) => `/contracts/${id}/check-compliance`,
+    pdf: (id, versionNumber) =>
+      `/contracts/${id}/pdf${versionNumber ? `?version_number=${versionNumber}` : ""}`,
+    diff: (id, fromVersion, toVersion) =>
+      `/contracts/${id}/diff?from_version=${fromVersion}&to_version=${toVersion}`,
+    suggestClauses: (id) => `/contracts/${id}/suggest-clauses`,
   },
 };

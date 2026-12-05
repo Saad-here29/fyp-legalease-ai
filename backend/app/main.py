@@ -15,6 +15,7 @@ from app.core.exceptions import AppException, DatabaseUnavailable
 from app.core.logging import configure_logging, logger
 from app.db.base import Base
 from app.db.session import engine, is_connection_error
+from app.middlewares.security_headers import SecurityHeadersMiddleware
 
 
 @asynccontextmanager
@@ -98,6 +99,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.exception_handler(AppException)

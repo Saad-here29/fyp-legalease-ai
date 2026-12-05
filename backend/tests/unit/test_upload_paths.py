@@ -10,6 +10,7 @@ import pytest
 
 from app.api.v1 import documents as documents_api
 from app.api.v1.documents import _display_name, _storage_path
+from app.core import file_crypto
 from app.core.config import settings
 from app.core.exceptions import ValidationFailed
 from app.core.security import hash_password
@@ -97,7 +98,10 @@ def test_upload_never_writes_outside_the_upload_folder(client, auth, upload_dir,
     stored = Path(db_session.get(Document, __import__("uuid").UUID(body["id"])).storage_path)
     assert stored.parent == upload_dir.resolve()
     assert GENERATED.match(stored.name)
-    assert stored.read_bytes() == b"The tenant shall pay rent."
+    # read_plain() works whether or not encryption at rest is configured —
+    # this test is about the storage *path*, not encryption (see
+    # tests/security/test_file_encryption.py for that).
+    assert file_crypto.read_plain(stored) == b"The tenant shall pay rent."
     # nothing was written anywhere else under the test's temp folder
     others = [p for p in upload_dir.parent.rglob("*") if p.is_file() and p.parent != upload_dir]
     assert others == []
@@ -111,3 +115,27 @@ def test_null_byte_in_name_never_reaches_storage(client, auth, upload_dir):
     assert r.status_code == 201, r.text
     assert "\x00" not in r.json()["filename"]
     assert [GENERATED.match(p.name) is not None for p in upload_dir.iterdir()] == [True]
+
+
+# ---- encryption at rest: the suite's own fixed key (set in conftest.py),
+# never the developer's local .env -------------------------------------------
+
+def test_a_stored_upload_is_ciphertext_when_a_key_is_configured(client, auth, upload_dir, db_session):
+    """conftest.py forces FILE_ENCRYPTION_KEY to a fixed test key, so this
+    ordinary upload is encrypted on disk by default — no monkeypatching."""
+    r = client.post("/api/v1/documents/upload", headers=auth,
+                    files={"file": ("lease.txt", b"The tenant shall pay rent.", "text/plain")})
+    assert r.status_code == 201, r.text
+    stored = Path(db_session.get(Document, __import__("uuid").UUID(r.json()["id"])).storage_path)
+    raw = stored.read_bytes()
+    assert raw.startswith(file_crypto.MAGIC) and b"tenant" not in raw
+    assert file_crypto.read_plain(stored) == b"The tenant shall pay rent."
+
+
+def test_a_plain_legacy_file_is_still_readable(tmp_path):
+    """A file written before encryption was ever switched on (no MAGIC
+    header) stays readable as-is, even though a key is now configured."""
+    p = tmp_path / "old-upload.txt"
+    p.write_bytes(b"uploaded before FILE_ENCRYPTION_KEY was set")
+    assert not file_crypto.is_encrypted(p)
+    assert file_crypto.read_plain(p) == b"uploaded before FILE_ENCRYPTION_KEY was set"

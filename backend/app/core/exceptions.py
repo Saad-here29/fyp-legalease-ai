@@ -86,6 +86,16 @@ class IllegalStateTransition(AppException):
     hint = "Refresh the case to see its current status."
 
 
+class EditConflict(AppException):
+    """Someone else saved a change to this record after the editor loaded
+    it (optimistic concurrency check on updated_at)."""
+
+    status_code = 409
+    code = "edit_conflict"
+    message = "This was changed by someone else since you loaded it."
+    hint = "Refresh to see the latest version, then try your edit again."
+
+
 class FileTooLarge(AppException):
     status_code = 413
     code = "file_too_large"
