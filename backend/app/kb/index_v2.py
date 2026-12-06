@@ -404,7 +404,7 @@ def search(query: str, top_k: int, filters: dict | None = None, *, hint_ids: lis
     with HYBRID_SEARCH on, by reciprocal rank fusion of that ranking and a
     BM25 ranking of the sections (relevance stays the cosine score)."""
     from app.ai import embeddings
-    qvec = embeddings.embed([query])
+    qvec = embeddings.embed_query(query)
     hits: list[dict] = []
     lexical_rank: list[str] = []
     hint_rank: list[str] = []

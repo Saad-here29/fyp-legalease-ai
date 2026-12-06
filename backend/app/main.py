@@ -8,10 +8,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 
 import app.models  # noqa: F401  — registers every ORM class with Base.metadata
 from app.core.config import settings
-from app.core.exceptions import AppException, DatabaseUnavailable
+from app.core.exceptions import AppException, DatabaseBusy, DatabaseUnavailable
 from app.core.logging import configure_logging, logger
 from app.db.base import Base
 from app.db.session import engine, is_connection_error
@@ -144,6 +145,15 @@ async def db_error_handler(request, exc: DBAPIError):
         raise exc
     logger.error(f"Database connection lost during {request.method} {request.url.path}: {exc.orig}")
     return await app_exception_handler(request, DatabaseUnavailable())
+
+
+@app.exception_handler(SATimeoutError)
+async def db_pool_timeout_handler(request, exc: SATimeoutError):
+    # Every pool connection is checked out (sqlalchemy.exc.TimeoutError, not a
+    # DBAPIError — raised by the pool itself before reaching the database): a
+    # clear 503 with Retry-After instead of a raw 500.
+    logger.error(f"Database pool exhausted during {request.method} {request.url.path}: {exc}")
+    return await app_exception_handler(request, DatabaseBusy())
 
 
 @app.get("/", tags=["health"])

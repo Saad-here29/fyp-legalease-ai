@@ -85,3 +85,14 @@ def _reset_rate_limits():
     limiter.reset()
     yield
     limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def _reset_search_cache():
+    """embed_query's query cache lives in memory for the whole process too —
+    clear it so one test's (possibly stale or differently-mocked) cached
+    vector is never reused by an unrelated test asking the same question."""
+    from app.ai import embeddings
+    embeddings._QUERY_CACHE.clear()
+    yield
+    embeddings._QUERY_CACHE.clear()

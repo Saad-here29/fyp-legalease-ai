@@ -136,6 +136,40 @@ not the rest of the app.
 knowledge-base search; 100 users if knowledge-base search is set aside (it alone exceeds 2s
 starting at u=100, while the other 7 scenarios stay under ~800ms at u=100).**
 
+### 1 worker, after the pool-timeout and search-overload fix (2026-12-06)
+
+Re-run on `fix/overload-and-search` (DB pool: `pool_size=10, max_overflow=20, pool_timeout=30`,
+unchanged, now just returns 503 instead of 500 when it times out; search: 4 concurrent
+embeddings max, 60s query cache, 429 after a 1s queue wait) — same scenarios, same server
+(`scripts/dev/load_test_app.py`), same throwaway `legalease_load` database, tokens regenerated
+before this run.
+
+| Users | Requests | Errors | Error rate | Req/s | Median | p95 | p99 |
+|---|---|---|---|---|---|---|---|
+| 10 | 462 | 0 | 0.0% | 5.3 | 38ms | 270ms | 430ms |
+| 50 | 2,270 | 0 | 0.0% | 25.8 | 140ms | 870ms | 2,100ms |
+| 100 | 1,882 | 16 | 0.85% | 21.3 | 1,200ms | 31,000ms | 34,000ms |
+| 200 | 199 | 71 | 35.7% | 3.0 | 2,700ms | 62,000ms | 63,000ms |
+| 300 | 4 | 4 | 100% | 0.05 | 87,660ms | 87,660ms | 87,660ms |
+
+**Before vs. after, same step (old table used u=25/200 where this one uses u=50/300, so only
+10/100/200 line up exactly):**
+
+| Users | Before: errors | Before: how they failed | After: errors | After: how they failed |
+|---|---|---|---|---|
+| 10 | 0 | — | 0 | — |
+| 100 | 10 (0.2%) | plain `500` | 16 (0.85%) | `503 db_busy` / `429 search_overloaded`, both with `Retry-After` |
+| 200 | 108 (32.8%) | requests simply time out, no clean error | 71 (35.7%) | same saturation, but every failure is now a clean `503`/`429` |
+| 300 | 46/46 (100%) | unhandled `500` from the raw `QueuePool limit ... reached` exception | 4/4 (100%) | `503 db_busy`, the pool-exhaustion case the fix targets |
+
+The throughput ceiling at high concurrency is unchanged (still one `uvicorn` worker, still a
+10+20 connection pool, still one embedding model) — this fix does not raise capacity, it only
+changes what a client sees once that capacity is exceeded: a clean `503`/`429` with
+`Retry-After` instead of a raw `500` or an indefinite hang. The slightly higher error *count* at
+u=100 (16 vs. 10) is the search semaphore now proactively rejecting a few requests with `429`
+once its queue wait passes, rather than letting them queue silently behind the old uncapped
+embedding calls.
+
 ### 4 workers
 
 | Users | Requests | Errors | Error rate | Req/s | Median | p95 | p99 |
@@ -184,7 +218,11 @@ correctly under the limit), and every request after that got 429 (Too Many Reque
   this branch, and not exercised by the fake-AI load/attack tests here since those bypass the real
   AI client entirely.
 - **SQLAlchemy pool exhaustion under overload** (Part D, 1-worker 300-user run): unhandled 500s
-  instead of a graceful 429/503 once the connection pool is exhausted. Reported, not fixed.
+  instead of a graceful 429/503 once the connection pool is exhausted. **Fixed on
+  `fix/overload-and-search`** (2026-12-06): pool timeouts now return `503 db_busy` with
+  `Retry-After`, and `app.ai.embeddings.embed_query` caps concurrent embeddings and returns
+  `429 search_overloaded` with `Retry-After` once its queue wait passes. See the re-run table
+  above — the throughput ceiling itself is unchanged, only the failure mode.
 - **4-worker embedding-model memory blowup** (Part D): each worker process loads its own full
   copy of the sentence-embedding model; on this machine that exhausts the pagefile under any real
   concurrency. Reported, not fixed — needs either a shared embedding service process or fewer
