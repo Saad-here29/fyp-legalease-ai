@@ -155,35 +155,38 @@ Run with `JUDGMENTS_V2=true` and `JUDGMENTS_INDEX_PATH` set to the dev index
 | MT-PLT-07 | Platform | PER-01 page time | Time the dashboard, case list and case detail loads | Record (target ≤2 s) | Warm loads: cases 1.0–1.2 s, case detail 1.5–1.8 s, client dashboard 1.4–1.6 s; first load of a page up to 6–10 s (Vite dev compile + Singapore DB) | Pass (2026-10-06) warm; first load slow |
 | MT-PLT-08 | Platform | Desktop and phone width | Lawyer: dashboard, cases, case, chat, contract; client: dashboard, case at 1440 and 390 px | Content shown, no horizontal overflow, no family-only hint | 22/22 views pass at both widths (screenshots s5-*.png); "Timeline 0" while loading fixed `192d68e` | Pass (2026-10-06) |
 
-## Not testable yet (not implemented)
+## 8. Practice Simulator (FR-PS-01–04)
 
-Not built, so there are no cases for:
-- FR-CM04 (hearings);
-- FR-RES-04 (similar cases);
-- FR-CON-02 (clause suggestions);
-- FR-PS-01–04 (practice simulator);
-- FR-NOT-01–03 (notifications);
-- document classification;
-- PDF export;
-- contract diff.
+| ID | Module | Requirement | Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| MT-SIM-01 | Simulator | Case-based hearing (lawyer) | As the assigned lawyer, open Practice Simulator → one of my cases → generate the hearing brief → start the hearing from it | Brief shows the case's facts, laws and missing documents; a session starts using that brief | to run | to run |
+| MT-SIM-02 | Simulator | Student scenario | As a student, open the scenario catalogue, filter it, pick one, start a practice session | Scenario fact sheet shown; session starts; student never sees another student's fact sheet | to run | to run |
+| MT-SIM-03 | Simulator | Voice | During a session, play a line with "Speak" (TTS) in English and Urdu, then answer by speaking (STT) | Audio plays in a voice matching the role; the transcribed answer appears as the student's turn, Urdu using the legal glossary | to run | to run |
+| MT-SIM-04 | Simulator | Score report | End a session | Feedback report with a rubric score and comments; reachable again afterwards from the session list | to run | to run |
+| MT-SIM-05 | Simulator | Opposing counsel answers every turn | Run a full hearing of at least 6-8 turns, lawyer and student modes | The opposing counsel replies on every turn, with no silent/empty turn, and starts speaking promptly (regression check for the fix in `0342f71`) | to run | to run |
 
-**OCR (FR-OCR-01, 02, 04)** needs Tesseract and Poppler installed first. Add
-cases when they are.
+## 9. Notifications (FR-NOT-01–03)
+
+| ID | Module | Requirement | Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| MT-NOT-01 | Notifications | Hearing set | As the lawyer, set or change a case's next hearing date | The lawyer and the linked client each get a "hearing set" notification naming the case and date | to run | to run |
+| MT-NOT-02 | Notifications | Status change | Change a case's status (e.g. ASSIGNED → IN_PROGRESS) | The linked client gets a notification naming the new status | to run | to run |
+| MT-NOT-03 | Notifications | Client linked | Link a client to a case by email | The client gets a "you've been added to a case" notification | to run | to run |
+| MT-NOT-04 | Notifications | Bell | With unread notifications, open any page | The bell shows the unread count; opening it lists the notifications, newest first | to run | to run |
+| MT-NOT-05 | Notifications | Mark as read | Open the bell, mark one notification read, then "mark all as read" | That notification's unread flag clears immediately; "mark all as read" zeroes the bell count | to run | to run |
+| MT-NOT-06 | Notifications | Reminder two days before | Set a case's next hearing date to 2 days from today, run the daily hearing-reminder job | The lawyer and linked client each get a hearing-reminder notification; a case due further out or already CLOSED gets none | to run | to run |
 
 ## Summary
 
-"Pass" counts three cases that passed only in part (MT-AUTH-05, MT-CM-02 and
-MT-DOC-02); the rest of each is still to run. Four cases are "to run (live
-re-check)": the Oct QA run found a bug there, and the fix has unit tests but
-hasn't been re-run live.
-
 | Section | Cases | Pass | To run |
 |---|---:|---:|---:|
-| Auth | 12 | 6 | 6 |
-| Cases | 10 | 10 | 0 |
-| Documents and analysis | 11 | 7 | 4 |
-| AI chat | 10 | 5 | 5 |
-| Research | 6 | 1 | 5 |
-| Contracts | 6 | 5 | 1 |
-| Platform and NFR | 7 | 3 | 4 |
-| **Total** | **62** | **37** | **25** |
+| Auth | 12 | 12 | 0 |
+| Case management | 12 | 12 | 0 |
+| Documents and analysis | 13 | 13 | 0 |
+| AI legal chat | 10 | 9 | 1 |
+| Legal research | 23 | 5 | 18 |
+| Contracts | 6 | 6 | 0 |
+| Platform and non-functional | 8 | 8 | 0 |
+| Practice Simulator | 5 | 0 | 5 |
+| Notifications | 6 | 0 | 6 |
+| **Total** | **95** | **65** | **30** |
