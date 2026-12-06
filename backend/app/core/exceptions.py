@@ -128,6 +128,37 @@ class DatabaseUnavailable(AppException):
     hint = "Please try again in a few seconds."
 
 
+class DatabaseBusy(AppException):
+    """Every pool connection is checked out and none freed up in time
+    (sqlalchemy.exc.TimeoutError) — the database itself is fine, it's just
+    overloaded. A 503 with Retry-After, not the pool's raw 500."""
+
+    status_code = 503
+    code = "db_busy"
+    message = "The database is busy. Please try again shortly."
+    hint = "Wait a few seconds and try again."
+
+    def __init__(self, retry_after: int = 2):
+        super().__init__()
+        self.headers = {"Retry-After": str(retry_after)}
+
+
+class SearchOverloaded(AppException):
+    """Too many searches are already embedding/running at once
+    (app.ai.embeddings.embed_query's semaphore) and a slot didn't free up
+    within SEARCH_QUEUE_TIMEOUT — a 429 so a traffic spike degrades
+    gracefully instead of piling up request threads."""
+
+    status_code = 429
+    code = "search_overloaded"
+    message = "Too many searches right now."
+    hint = "Wait a moment and try again."
+
+    def __init__(self, retry_after: int = 2):
+        super().__init__()
+        self.headers = {"Retry-After": str(retry_after)}
+
+
 class AIServiceUnavailable(AppException):
     status_code = 503
     code = "ai_unavailable"

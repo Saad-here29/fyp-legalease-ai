@@ -32,7 +32,8 @@ _engine_kwargs: dict = {"echo": settings.DATABASE_ECHO}
 if _is_sqlite:
     _engine_kwargs["connect_args"] = {"check_same_thread": False}
 else:
-    _engine_kwargs.update(pool_pre_ping=True, pool_size=10, max_overflow=20)
+    _engine_kwargs.update(pool_pre_ping=True, pool_size=settings.DB_POOL_SIZE,
+                          max_overflow=settings.DB_MAX_OVERFLOW, pool_timeout=settings.DB_POOL_TIMEOUT)
 
 engine = create_engine(settings.DATABASE_URL, **_engine_kwargs)
 

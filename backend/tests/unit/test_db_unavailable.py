@@ -1,14 +1,21 @@
 """A dropped database connection gets one retry, then a clear 503 instead
 of a raw 500. In the Oct 2026 audit transient Supabase SSL drops surfaced
-as 500 Internal Server Error."""
+as 500 Internal Server Error.
+
+Also: an exhausted connection pool (every connection checked out, none free
+within DB_POOL_TIMEOUT) is sqlalchemy.exc.TimeoutError, not a DBAPIError —
+raised by the pool itself before reaching the database — and used to
+surface as a raw 500 under load (Part D's 300-user overload run)."""
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 
+from app.core.config import settings
 from app.core.exceptions import DatabaseUnavailable
 from app.db import session as db_session_module
-from app.db.session import get_db, is_connection_error, open_session
+from app.db.session import engine, get_db, is_connection_error, open_session
 from app.main import app
 
 
@@ -113,3 +120,30 @@ def test_other_database_errors_stay_500():
     finally:
         app.dependency_overrides.clear()
     assert r.status_code == 500
+
+
+# ---- connection pool exhaustion -------------------------------------------
+
+def test_pool_size_and_timeout_come_from_settings():
+    if engine.dialect.name == "sqlite":
+        pytest.skip("SQLite doesn't use a pool")
+    assert engine.pool.size() == settings.DB_POOL_SIZE
+    assert engine.pool._max_overflow == settings.DB_MAX_OVERFLOW
+    assert engine.pool._timeout == settings.DB_POOL_TIMEOUT
+
+
+def test_pool_timeout_returns_503_with_retry_after_not_500():
+    def pool_exhausted():
+        raise SATimeoutError("QueuePool limit of size 10 overflow 20 reached, connection timed out, timeout 30")
+        yield  # pragma: no cover
+
+    try:
+        with _client_with_get_db(pool_exhausted) as c:
+            r = c.get("/api/v1/auth/me", headers={"Authorization": "Bearer x"})
+    finally:
+        app.dependency_overrides.clear()
+    assert r.status_code == 503
+    assert r.headers["Retry-After"] == "2"
+    assert r.json() == {"error": {"code": "db_busy",
+                                  "message": "The database is busy. Please try again shortly.",
+                                  "hint": "Wait a few seconds and try again."}}

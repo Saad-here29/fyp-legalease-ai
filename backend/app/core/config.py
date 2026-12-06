@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     # ===== Database =====
     DATABASE_URL: str = "postgresql+psycopg2://legalease:legalease_dev_pw@localhost:5432/legalease"
     DATABASE_ECHO: bool = False
+    # Connection pool (Postgres only; SQLite doesn't use a pool). When every
+    # connection is checked out, a request waits up to DB_POOL_TIMEOUT seconds
+    # for one to free up, then gets a clear 503 instead of a raw 500.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    DB_POOL_TIMEOUT: int = 30
 
 
     # ===== Groq (primary) =====
@@ -62,6 +68,13 @@ class Settings(BaseSettings):
     # ===== Sentence Transformers =====
     EMBEDDING_MODEL_NAME: str = "paraphrase-multilingual-MiniLM-L12-v2"
     EMBEDDING_DIMENSION: int = 384
+    # Search under load (app.ai.embeddings.embed_query): at most this many
+    # query embeddings run at once; a repeated question within this many
+    # seconds reuses its cached vector instead of re-embedding; a request
+    # that can't get a slot within the queue timeout gets a 429.
+    SEARCH_MAX_CONCURRENT: int = 4
+    SEARCH_CACHE_TTL_SECONDS: int = 60
+    SEARCH_QUEUE_TIMEOUT: float = 1.0
 
     # ===== FAISS =====
     FAISS_INDEX_PATH: str = "./storage/faiss/legal_corpus.faiss"

@@ -18,12 +18,14 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from app.ai.model_loading import MODEL_LOAD_LOCK
 from app.core.config import settings
+from app.core.exceptions import SearchOverloaded
 from app.core.logging import logger
 
 _LOCK = threading.Lock()
@@ -79,6 +81,36 @@ def embed(texts: list[str]):
         normalize_embeddings=True,
     )
     return vectors.astype(np.float32)
+
+
+# One search query at a time, under load: a short cache for repeated
+# questions (many users ask the same thing), and a cap on how many
+# embeddings run at once so a traffic spike queues briefly instead of
+# piling up every request's model-inference thread.
+_SEARCH_SEMAPHORE = threading.Semaphore(settings.SEARCH_MAX_CONCURRENT)
+_QUERY_CACHE: dict[str, tuple[float, object]] = {}
+_QUERY_CACHE_LOCK = threading.Lock()
+
+
+def embed_query(query: str):
+    """embed([query])'s vector, cached for SEARCH_CACHE_TTL_SECONDS and
+    limited to SEARCH_MAX_CONCURRENT concurrent embeddings. A request that
+    can't get a slot within SEARCH_QUEUE_TIMEOUT seconds raises
+    SearchOverloaded (429 + Retry-After) rather than queueing indefinitely."""
+    now = time.monotonic()
+    with _QUERY_CACHE_LOCK:
+        hit = _QUERY_CACHE.get(query)
+        if hit and now - hit[0] < settings.SEARCH_CACHE_TTL_SECONDS:
+            return hit[1]
+    if not _SEARCH_SEMAPHORE.acquire(timeout=settings.SEARCH_QUEUE_TIMEOUT):
+        raise SearchOverloaded()
+    try:
+        vec = embed([query])
+    finally:
+        _SEARCH_SEMAPHORE.release()
+    with _QUERY_CACHE_LOCK:
+        _QUERY_CACHE[query] = (now, vec)
+    return vec
 
 
 # ---- Index loading + search ------------------------------------------------
@@ -183,7 +215,7 @@ def _search_v1(query: str, top_k: int, filters: dict | None = None, *, qvec=None
         return []
 
     if qvec is None:
-        qvec = embed([query])
+        qvec = embed_query(query)
     scores, ids = _INDEX.search(qvec, min(top_k * 3, _INDEX.ntotal))
     raw = [
         (_META[i], float(s))
