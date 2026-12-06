@@ -127,8 +127,10 @@ class Settings(BaseSettings):
     FAMILY_INDEX: bool = False
     FAMILY_THRESHOLD: float = 0.65
     # Knowledge base v2: section-aware index searched before the v1 index
-    # (app/kb/index_v2.py). Off: search is exactly the v1 search.
-    KB_V2: bool = False
+    # (app/kb/index_v2.py). Off: search is exactly the v1 search. On by
+    # default since 2026-12: the v2 index is the built, current one; the
+    # v1 index (./storage/faiss/legal_corpus.faiss) is not shipped.
+    KB_V2: bool = True
     # Similarity threshold used only when KB_V2 is on (RAG_SIMILARITY_THRESHOLD otherwise).
     KB_V2_THRESHOLD: float = 0.65
     # KB_V2 scope gate: a question with clear legal terms (and no foreign country)

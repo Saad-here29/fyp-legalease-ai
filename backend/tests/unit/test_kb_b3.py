@@ -230,4 +230,4 @@ def test_threshold_setting_only_applies_with_kb_v2(monkeypatch):
 def test_threshold_default_is_unchanged():
     from app.core.config import Settings
     assert Settings.model_fields["KB_V2_THRESHOLD"].default == 0.65
-    assert Settings.model_fields["KB_V2"].default is False
+    assert Settings.model_fields["KB_V2"].default is True  # the built v2 index is the current one (2026-12)
