@@ -16,7 +16,7 @@ from app.ai.citation_check import check_citations
 from app.api.v1.chat import ChatMessageResponse
 from app.core.config import settings
 from app.core.security import hash_password
-from app.kb import judgment_catalog, judgment_search
+from app.kb import index_v2, judgment_catalog, judgment_search
 from app.kb import judgments as jd
 from app.main import app
 from app.middlewares.auth import get_current_user
@@ -384,6 +384,7 @@ def chat_env(jx, db_session, monkeypatch):
                "relevance": 0.80}
     monkeypatch.setattr(chat, "rewrite_for_search", lambda q: q)
     monkeypatch.setattr(chat.embeddings, "build_or_load", lambda *a: 1)
+    monkeypatch.setattr(index_v2._V2_INDEX, "load", lambda: 1)
     monkeypatch.setattr(chat, "retrieve_passages", lambda *a, **k: [dict(statute)])
     u = User(email="c2@gmail.com", password_hash=hash_password("x"), full_name="C Two", role=UserRole.STUDENT,
              is_active=True, is_verified=True)

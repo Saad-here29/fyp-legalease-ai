@@ -9,6 +9,7 @@ from sqlalchemy import event
 
 from app.core.exceptions import AlreadyExists, ValidationFailed
 from app.core.security import hash_password
+from app.kb import index_v2
 from app.models.audit import ActivityLog
 from app.models.document import Document
 from app.models.enums import CaseType, DocumentType, FileType, UserRole
@@ -41,6 +42,7 @@ def no_passages(monkeypatch):
     monkeypatch.setattr(chat, "get_ai_client", lambda: NoModel())
     monkeypatch.setattr(chat, "rewrite_for_search", lambda q: q)
     monkeypatch.setattr(chat.embeddings, "build_or_load", lambda *a: 1)
+    monkeypatch.setattr(index_v2._V2_INDEX, "load", lambda: 1)
     monkeypatch.setattr(chat.embeddings, "search", lambda *a, **k: [])
 
 

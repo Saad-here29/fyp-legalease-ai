@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from app.ai import family_index
 from app.api.v1.chat import ChatMessageRequest
 from app.core.security import hash_password
+from app.kb import index_v2
 from app.models.enums import UserRole
 from app.models.user import User
 from app.schemas.chat import ChatMessageRead
@@ -196,6 +197,7 @@ def test_send_reports_flags(db_session, monkeypatch, family_on):
     monkeypatch.setattr(chat.settings, "LOW_CONFIDENCE_NOTE", True)
     monkeypatch.setattr(chat, "rewrite_for_search", lambda q: q)
     monkeypatch.setattr(chat.embeddings, "build_or_load", lambda *a: 1)
+    monkeypatch.setattr(index_v2._V2_INDEX, "load", lambda: 1)
 
     class Model:
         def chat(self, history, system):

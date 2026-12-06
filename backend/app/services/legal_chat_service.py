@@ -33,7 +33,7 @@ from app.ai.query_rewrite import rewrite_for_search
 from app.core.config import settings
 from app.core.exceptions import NotAuthorized, NotFound
 from app.core.logging import logger
-from app.kb import exact_lookup, scope
+from app.kb import exact_lookup, index_v2, scope
 from app.models.chat import ChatMessage, ChatSession
 from app.models.enums import SenderType
 from app.models.user import User
@@ -798,9 +798,13 @@ class LegalChatService:
         # Phase 2 — retrieval + LLM, no DB transaction held. Timed from
         # here: rewrite + retrieval + answer is what the user waits for.
         t0 = time.perf_counter()
-        index_size = embeddings.build_or_load()
+        # The readiness check must match what search() below will actually use
+        # (app.ai.embeddings.search): the v2 index when KB_V2 is on, the v1
+        # index otherwise. Checking v1 while KB_V2 is on reported "still being
+        # built" even with a working v2 index, since the v1 index is never built.
+        index_size = index_v2._V2_INDEX.load() if settings.KB_V2 else embeddings.build_or_load()
         if index_size == 0:
-            logger.warning("Chat called but FAISS index is empty.")
+            logger.warning("Chat called but the retrieval index is empty.")
             return self._reply(sid, lang, fixed_reply(INDEX_NOT_READY, lang))
 
         # kb-v2 C8: another country's law, Pakistan not mentioned: refuse before

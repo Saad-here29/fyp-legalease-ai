@@ -167,7 +167,7 @@ class Model:
 
 def test_foreign_question_is_refused_with_no_sources(db_session, chat_user, monkeypatch):
     monkeypatch.setattr(settings, "KB_V2", True)
-    monkeypatch.setattr(chat.embeddings, "build_or_load", lambda *a: 1)
+    monkeypatch.setattr(index_v2._V2_INDEX, "load", lambda: 1)
     monkeypatch.setattr(chat, "rewrite_for_search", lambda q: (_ for _ in ()).throw(AssertionError("no rewrite")))
     svc = chat.LegalChatService(db_session)
     svc.ai = Model()
@@ -179,7 +179,7 @@ def test_foreign_question_is_refused_with_no_sources(db_session, chat_user, monk
 def test_model_refusal_carries_no_sources_or_cases(db_session, chat_user, monkeypatch):
     monkeypatch.setattr(settings, "KB_V2", True)
     monkeypatch.setattr(settings, "JUDGMENTS_V2", True)
-    monkeypatch.setattr(chat.embeddings, "build_or_load", lambda *a: 1)
+    monkeypatch.setattr(index_v2._V2_INDEX, "load", lambda: 1)
     monkeypatch.setattr(chat, "rewrite_for_search", lambda q: q)
     monkeypatch.setattr(chat, "retrieve_passages", lambda *a, **k: [{"source": "Some Act", "text": "x",
                                                                      "relevance": 0.7}])
