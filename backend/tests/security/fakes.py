@@ -56,4 +56,7 @@ def install(monkeypatch) -> FakeAI:
         return b"ID3fake-mp3", tts.voice_for(language, role, gender), False
     monkeypatch.setattr(tts, "synthesize", _speak)
     monkeypatch.setattr(stt, "_call", lambda *_a, **_k: "fake transcript")
+    # stt.transcribe() refuses with 503 when no key is set, before reaching the faked _call; a
+    # placeholder keeps these tests independent of the developer's .env. It is never sent anywhere.
+    monkeypatch.setattr(stt.settings, "GROQ_API_KEY", "test-placeholder-not-a-real-key")
     return fake
