@@ -1,3 +1,4 @@
+// Formatting helpers for knowledge-base records: source and section labels, links to law and judgment pages, short dates.
 import { ROUTES } from "@/constants";
 
 // Wording and links for knowledge-base records, shared by the Knowledge Base

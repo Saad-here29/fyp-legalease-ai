@@ -1,3 +1,4 @@
+// Hook: judgment counts and filter facets when judgments are enabled on the server, otherwise null.
 import { useQuery } from "@tanstack/react-query";
 import { kbApi } from "./api";
 

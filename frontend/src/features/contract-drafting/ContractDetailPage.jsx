@@ -1,3 +1,4 @@
+// Contract detail page: one drafted contract with its compliance check, editing, clause suggestions, version history, diff and PDF export.
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

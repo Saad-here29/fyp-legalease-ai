@@ -1,3 +1,4 @@
+// Case Management API calls: list, stats, details, timeline, documents, create, update, status change, client assignment and saved research.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

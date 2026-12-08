@@ -1,3 +1,4 @@
+// Welcome page (step 1 of signup): choose a role (lawyer, client or student), then continue to Signup.
 import { useNavigate, Link } from "react-router-dom";
 import { Gavel, Users, BookOpenCheck, ArrowRight } from "lucide-react";
 import AuthShell from "@/layouts/AuthShell";

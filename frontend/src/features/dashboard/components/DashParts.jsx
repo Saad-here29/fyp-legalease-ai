@@ -1,3 +1,4 @@
+// Shared dashboard building blocks: figures row, ruled sections, "View all" links, recent AI conversations and today's date.
 import { Link } from "react-router-dom";
 import { ROUTES } from "@/constants";
 

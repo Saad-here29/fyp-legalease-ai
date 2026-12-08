@@ -1,3 +1,4 @@
+// Forgot password page: takes an email, asks the server to send a reset code, then opens Reset Password.
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";

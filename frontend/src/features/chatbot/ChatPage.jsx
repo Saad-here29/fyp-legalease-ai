@@ -1,3 +1,4 @@
+// AI Chat page: conversation list plus the chat thread, where answers show their cited sources and a verification note.
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

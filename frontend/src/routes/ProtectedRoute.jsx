@@ -1,3 +1,4 @@
+// Route guard: sends signed-out users to Login and users of the wrong role to their own dashboard.
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
 import { ROUTES, dashboardRouteFor } from "@/constants";

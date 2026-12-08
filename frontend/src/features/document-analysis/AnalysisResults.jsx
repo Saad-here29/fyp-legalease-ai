@@ -1,3 +1,4 @@
+// Document analysis results: AI summary and review points beside the NER-extracted entities, with a Reasoning tab.
 import { useState } from "react";
 import { AlertCircle, AlertTriangle } from "lucide-react";
 import Markdown from "@/lib/Markdown";

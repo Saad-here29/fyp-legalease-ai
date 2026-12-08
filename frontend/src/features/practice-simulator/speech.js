@@ -1,3 +1,4 @@
+// Speech for the Practice Simulator: browser and server (Whisper) speech-to-text hooks, and browser text-to-speech helpers.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stopAudio } from "./voiceplayer";
 import { simulatorApi } from "./api";
@@ -71,6 +72,7 @@ export function useSpeechRecognition({ onResult, language = "en" }) {
   const onResultRef = useRef(onResult);
   const langRef = useRef(language);
 
+  // Keep the latest callback and language in refs so the recognition handlers never see stale values.
   useEffect(() => {
     onResultRef.current = onResult;
     langRef.current = language;
@@ -173,6 +175,7 @@ export function useSpeechRecognition({ onResult, language = "en" }) {
     }
   }, [armSilence, deliver, stop]);
 
+  // On unmount only: clear timers and abort recognition without letting its onend handler run.
   useEffect(
     () => () => {
       clearTimers();
@@ -309,6 +312,7 @@ export function useWhisperRecognition({ onResult, language = "en" }) {
   const onResultRef = useRef(onResult);
   const langRef = useRef(language);
 
+  // Keep the latest callback and language in refs so the recorder handlers never see stale values.
   useEffect(() => {
     onResultRef.current = onResult;
     langRef.current = language;
@@ -374,6 +378,7 @@ export function useWhisperRecognition({ onResult, language = "en" }) {
     }
   }, [stop]);
 
+  // On unmount only: stop any recording and release the microphone.
   useEffect(
     () => () => {
       const rec = recRef.current;

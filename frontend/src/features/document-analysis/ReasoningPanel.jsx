@@ -1,3 +1,4 @@
+// Reasoning tab of a document analysis: verified issues, arguments, cited statutes (linked to the Knowledge Base) and related judgments.
 import { Link } from "react-router-dom";
 import { AlertCircle, AlertTriangle, Check } from "lucide-react";
 import { ROUTES } from "@/constants";

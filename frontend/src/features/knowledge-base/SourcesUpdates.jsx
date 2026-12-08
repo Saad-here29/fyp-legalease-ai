@@ -1,3 +1,4 @@
+// Knowledge Base "Sources and updates" table: the scraping update log, shown only when that feature is on.
 import { shortDate } from "./kbFormat";
 
 // Knowledge Base "Sources and updates" (kb-v2 C3): the scraping update log

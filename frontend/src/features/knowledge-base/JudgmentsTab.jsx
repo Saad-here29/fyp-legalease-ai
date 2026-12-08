@@ -1,3 +1,4 @@
+// Knowledge Base Judgments tab: searchable, filterable, paged list of judgments, with filters kept in the URL.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";

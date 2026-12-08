@@ -1,3 +1,4 @@
+// Practice Simulator session page: the live courtroom or client interview, with voice or typed turns, objections, hints, stages and a timer.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,6 +106,7 @@ export default function SessionPage() {
 
   // Browsers fill their voice list late; re-render when it changes.
   useEffect(() => onVoicesChanged(() => setVoicesVersion((v) => v + 1)), []);
+  // Re-render once a second so the elapsed-time clock updates.
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(t);
@@ -345,6 +347,7 @@ export default function SessionPage() {
   };
 
   // ---- effects
+  // Seed the countdown once from the server's remaining time; after that it counts down locally.
   useEffect(() => {
     if (session && secondsLeft === null && session.seconds_remaining != null) setSecondsLeft(session.seconds_remaining);
   }, [session, secondsLeft]);
@@ -386,6 +389,7 @@ export default function SessionPage() {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [session?.turns.length, turn.isPending]);
 
+  // On unmount only: cancel the speech queue, its stage timer and any voice still speaking.
   useEffect(
     () => () => {
       queueToken.current += 1;

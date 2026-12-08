@@ -1,3 +1,4 @@
+// Practice Simulator progress page: the user's score trend, average rubric scores and latest sessions.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";

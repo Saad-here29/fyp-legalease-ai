@@ -1,3 +1,4 @@
+// Documents page: upload a document, run the AI analysis and show the results; lawyers can attach it to a case.
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";

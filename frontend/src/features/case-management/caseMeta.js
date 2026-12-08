@@ -1,3 +1,4 @@
+// Shared case display helpers: status and type labels, case-type groups, parties line, date formatting and timeline wording.
 import { formatBytes, humanize } from "@/lib/format";
 
 // Shared case labels for the Cases list and Case detail (design system v1).

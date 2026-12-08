@@ -1,3 +1,4 @@
+// Research result page: one statute passage from a search, with an on-request AI analysis and saving it to a case.
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";

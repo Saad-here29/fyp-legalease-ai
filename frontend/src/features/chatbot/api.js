@@ -1,3 +1,4 @@
+// AI legal chat API calls: feature options, conversation list and history, and sending a message.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

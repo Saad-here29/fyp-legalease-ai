@@ -1,3 +1,4 @@
+// Form for editing a case's details (number, court, parties, dates, venue, description); used on CaseDetailPage by the assigned lawyer.
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";

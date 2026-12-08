@@ -1,3 +1,4 @@
+// Practice Simulator home: the mock family-law scenario library with filters; starting a scenario opens a session.
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";

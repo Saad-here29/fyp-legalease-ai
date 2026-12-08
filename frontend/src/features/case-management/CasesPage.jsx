@@ -1,3 +1,4 @@
+// Cases list page: the user's cases with status tabs, search, type filter and paging; lawyers can create a case. Rows open CaseDetailPage.
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";

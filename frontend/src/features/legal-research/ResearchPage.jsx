@@ -1,3 +1,4 @@
+// Legal research page: search statutes (and judgments when enabled) with filters kept in the URL; results open ResearchDetailPage.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";

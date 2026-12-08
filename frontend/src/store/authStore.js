@@ -1,3 +1,4 @@
+// Zustand store for the signed-in user (persisted in localStorage); the auth tokens themselves live in HttpOnly cookies.
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { STORAGE_KEYS } from "@/constants";

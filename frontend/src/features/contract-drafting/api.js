@@ -1,3 +1,4 @@
+// Contract drafting API calls: list, get, draft, versions and edits, compliance check, clause suggestions, version diff and PDF export.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

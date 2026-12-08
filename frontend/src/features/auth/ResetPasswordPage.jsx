@@ -1,3 +1,4 @@
+// Reset password page: the emailed code plus a new password (with resend); then sends the user to Login.
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";

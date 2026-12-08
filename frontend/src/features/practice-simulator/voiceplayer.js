@@ -1,3 +1,4 @@
+// Plays server-generated voices for simulator lines, fetching and playing the audio sentence by sentence.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

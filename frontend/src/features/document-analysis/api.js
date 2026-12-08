@@ -1,3 +1,4 @@
+// Document analysis API calls: upload, server upload capabilities, run the analysis and attach a document to a case.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

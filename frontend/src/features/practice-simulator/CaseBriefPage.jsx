@@ -1,3 +1,4 @@
+// Practise a real case's next hearing (lawyers): build or view the case brief, upload missing documents, then start the courtroom.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

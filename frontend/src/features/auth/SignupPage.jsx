@@ -1,3 +1,4 @@
+// Signup page (step 2 of 2): the account form for the role chosen on Welcome (?role=); then email verification by OTP.
 import { useState, useEffect } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";

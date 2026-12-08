@@ -1,3 +1,4 @@
+// 404 page for any unknown address: links to the user's dashboard when signed in, otherwise to the home page.
 import { Link } from "react-router-dom";
 import Wordmark from "./Wordmark";
 import { useAuthStore } from "@/store/authStore";

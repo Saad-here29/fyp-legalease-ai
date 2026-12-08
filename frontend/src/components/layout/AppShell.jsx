@@ -1,3 +1,4 @@
+// Layout for every signed-in page: the role-based sidebar nav with the notification bell, plus the page header and content column.
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {

@@ -1,3 +1,4 @@
+// Practice Simulator report page: the AI's rubric scores and comments for a finished session, with an option to try again.
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
