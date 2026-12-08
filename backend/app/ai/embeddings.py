@@ -139,7 +139,10 @@ def build_or_load(_db: Session | None = None) -> int:
         import faiss
         idx_path, meta_path = _index_paths()
         if not (idx_path.exists() and meta_path.exists()):
-            logger.warning(
+            # With KB_V2 on, search() never reaches _search_v1 — this v1 index
+            # isn't needed, so a missing file here is routine, not a warning.
+            log = logger.debug if settings.KB_V2 else logger.warning
+            log(
                 f"FAISS index not found at {idx_path}. "
                 "Run: python ai-services/corpus_builder/build_corpus.py"
             )

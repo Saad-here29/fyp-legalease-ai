@@ -371,16 +371,19 @@ function Person({ role, name, email, empty = "—" }) {
 
 function AssignClient({ caseId, hasClient, onDone }) {
   const [email, setEmail] = useState("");
+  const [formError, setFormError] = useState(null); // {message, hint} from the server, shown inline — not a generic toast
   const assign = useMutation({
     mutationFn: (e) => casesApi.assignClientByEmail(caseId, e),
     onSuccess: () => {
       onDone();
       setEmail("");
+      setFormError(null);
       toast.success("Client linked.");
     },
     onError: (e) =>
-      toast.error(e?.response?.data?.error?.message || "Could not link client.", {
-        description: e?.response?.data?.error?.hint,
+      setFormError({
+        message: e?.response?.data?.error?.message || "Could not link client.",
+        hint: e?.response?.data?.error?.hint,
       }),
   });
   return (
@@ -396,11 +399,19 @@ function AssignClient({ caseId, hasClient, onDone }) {
       </label>
       <div className="flex gap-2">
         <input id="assign-client" type="email" placeholder="client@example.com" value={email}
-          onChange={(e) => setEmail(e.target.value)} className="ds-input" />
+          onChange={(e) => { setEmail(e.target.value); setFormError(null); }}
+          className={`ds-input ${formError ? "border-ds-seal" : ""}`}
+          aria-invalid={!!formError} aria-describedby={formError ? "assign-client-error" : undefined} />
         <button type="submit" className="ds-btn-secondary shrink-0 min-h-[48px]" disabled={assign.isPending || !email.trim()}>
           {assign.isPending ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Linking" /> : "Link"}
         </button>
       </div>
+      {formError && (
+        <p id="assign-client-error" className="mt-2 text-[14px] leading-[20px] text-ds-seal" role="alert">
+          {formError.message}
+          {formError.hint && <span className="block text-ds-text-2">{formError.hint}</span>}
+        </p>
+      )}
     </form>
   );
 }

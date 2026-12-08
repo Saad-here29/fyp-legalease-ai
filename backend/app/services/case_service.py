@@ -13,10 +13,11 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
+    AlreadyExists,
     EditConflict,
     IllegalStateTransition,
     NotAuthorized,
@@ -398,17 +399,30 @@ class CaseService:
             raise NotAuthorized("Only the assigned lawyer can assign a client.")
 
         client = (
-            self.db.query(User).filter(User.email == client_email).first()
+            self.db.query(User).filter(func.lower(User.email) == client_email.strip().lower()).first()
         )
         if client is None:
             raise NotFound(
-                message="No registered client with that email.",
-                hint="Ask them to sign up as a Client first.",
+                code="CLIENT_NOT_FOUND",
+                message="No account found with this email.",
+                hint="Ask them to sign up as a Client first, then assign the case.",
             )
         if client.role != UserRole.CLIENT:
-            raise NotAuthorized(
-                message=f"User {client_email} is not registered as a Client.",
+            raise ValidationFailed(
+                code="NOT_A_CLIENT_ACCOUNT",
+                message=f"This account is registered as a {client.role.value} account, not a Client account.",
                 hint="Only Client accounts can be linked to a case.",
+            )
+        if not client.is_verified or not client.is_active:
+            raise ValidationFailed(
+                code="CLIENT_NOT_VERIFIED",
+                message="This client's account is not verified yet.",
+                hint="Ask them to verify their email, then try again.",
+            )
+        if case.client_id == client.id:
+            raise AlreadyExists(
+                message="This client is already linked to this case.",
+                hint="No changes were made.",
             )
 
         previous_email = None
