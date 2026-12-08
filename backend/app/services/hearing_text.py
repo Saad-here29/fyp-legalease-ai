@@ -10,10 +10,12 @@ from app.models.case import Case
 
 
 def show_time(t) -> str | None:
+    """Format a time value as 'HH:MM', or None if not set."""
     return t.strftime("%H:%M") if t else None
 
 
 def hearing_snapshot(case: Case) -> dict:
+    """Case's current hearing date/time/venue as a dict, for audit old/new_values."""
     return {
         "next_hearing_date": case.next_hearing_date.isoformat() if case.next_hearing_date else None,
         "next_hearing_time": show_time(case.next_hearing_time),

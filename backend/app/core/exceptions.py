@@ -3,6 +3,9 @@ so the frontend can render USE-04 compliant error toasts."""
 
 
 class AppException(Exception):
+    """Base for application errors; carries the HTTP status, code, message and hint
+    that routers turn into USE-04 compliant error responses."""
+
     status_code: int = 500
     code: str = "internal_error"
     message: str = "Something went wrong."
@@ -27,6 +30,8 @@ class AppException(Exception):
 
 
 class InvalidCredentials(AppException):
+    """Raised when login is attempted with an unknown email or a wrong password."""
+
     status_code = 401
     code = "invalid_credentials"
     message = "Invalid email or password."
@@ -34,6 +39,9 @@ class InvalidCredentials(AppException):
 
 
 class AccountLocked(AppException):
+    """Raised when sign-in is blocked: the account is unverified, inactive, or was
+    auto-locked after too many failed password attempts."""
+
     status_code = 423
     code = "account_locked"
     message = "Account locked after multiple failed attempts."
@@ -41,6 +49,9 @@ class AccountLocked(AppException):
 
 
 class NotAuthenticated(AppException):
+    """Raised when a request has no valid session: missing, expired, malformed,
+    or revoked access/refresh token."""
+
     status_code = 401
     code = "not_authenticated"
     message = "Authentication required."
@@ -48,6 +59,9 @@ class NotAuthenticated(AppException):
 
 
 class NotAuthorized(AppException):
+    """Raised when an authenticated user tries an action their role or
+    relationship to the resource doesn't permit."""
+
     status_code = 403
     code = "not_authorized"
     message = "You don't have permission to perform this action."
@@ -55,6 +69,8 @@ class NotAuthorized(AppException):
 
 
 class NotFound(AppException):
+    """Raised when a requested record doesn't exist (or is hidden from this user)."""
+
     status_code = 404
     code = "not_found"
     message = "Resource not found."
@@ -62,6 +78,9 @@ class NotFound(AppException):
 
 
 class ValidationFailed(AppException):
+    """Raised when submitted data fails a business-rule or format check
+    (distinct from FastAPI's own request-schema validation)."""
+
     status_code = 422
     code = "validation_failed"
     message = "Some fields are invalid."
@@ -80,6 +99,9 @@ class AlreadyExists(ValidationFailed):
 
 
 class IllegalStateTransition(AppException):
+    """Raised when a case (or other stateful record) is asked to move to a
+    status its state machine doesn't allow from its current one."""
+
     status_code = 409
     code = "illegal_state_transition"
     message = "The requested status change is not allowed."
@@ -97,6 +119,8 @@ class EditConflict(AppException):
 
 
 class FileTooLarge(AppException):
+    """Raised when an uploaded file exceeds the configured maximum size."""
+
     status_code = 413
     code = "file_too_large"
     message = "File exceeds the maximum allowed size."
@@ -104,6 +128,8 @@ class FileTooLarge(AppException):
 
 
 class UnsupportedMediaType(AppException):
+    """Raised when an uploaded file's format isn't one OCR/document handling supports."""
+
     status_code = 415
     code = "unsupported_media_type"
     message = "This file format is not supported."
@@ -111,6 +137,8 @@ class UnsupportedMediaType(AppException):
 
 
 class RateLimited(AppException):
+    """Raised when a client exceeds a configured rate limit for a route."""
+
     status_code = 429
     code = "rate_limited"
     message = "Too many requests."
@@ -122,6 +150,8 @@ class RateLimited(AppException):
 
 
 class DatabaseUnavailable(AppException):
+    """Raised when the database connection itself cannot be reached."""
+
     status_code = 503
     code = "db_unavailable"
     message = "The database is temporarily unreachable."
@@ -160,6 +190,8 @@ class SearchOverloaded(AppException):
 
 
 class AIServiceUnavailable(AppException):
+    """Raised when the configured LLM provider call fails or is unreachable."""
+
     status_code = 503
     code = "ai_unavailable"
     message = "The AI service is temporarily unavailable."

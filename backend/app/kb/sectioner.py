@@ -54,6 +54,7 @@ CSV_CHAPTER = re.compile(r"^Chapter\s+\S+\s*[—–-]")
 
 @dataclass
 class Section:
+    """One located section: its number (or None), heading, and body text."""
     section: str | None
     heading: str | None
     text: str
@@ -61,6 +62,7 @@ class Section:
 
 @dataclass
 class Result:
+    """Outcome of splitting one statute's text into sections."""
     sections: list[Section]
     expected: int                   # sections the TOC / numbering implies
     found: int                      # of those, located in the body
@@ -69,6 +71,7 @@ class Result:
 
     @property
     def detection(self) -> float:
+        """Fraction of expected sections actually found in the body."""
         return self.found / self.expected if self.expected else 0.0
 
 
@@ -109,6 +112,8 @@ def page_spans(text: str) -> list[tuple[int, int]]:
 
 
 def remove_spans(text: str, spans: list[tuple[int, int]], offset: int = 0) -> str:
+    """`text` with each (start, end) span replaced by a single space.
+    `offset` shifts the spans (e.g. when they were found in a larger string)."""
     out, pos = [], 0
     for s, e in spans:
         s, e = s - offset, e - offset
@@ -144,6 +149,8 @@ def strip_footnotes(text: str, spans: list[tuple[int, int]] | None = None) -> st
 
 
 def clean_body(text: str) -> str:
+    """Strip stamp-like noise (underscores, "RGN Date:" lines, amendment
+    markers) and collapse whitespace."""
     text = re.sub(r"_{3,}", " ", text)
     text = re.sub(r"\b(?:RGN Date:|Uploaded on|Update\s?d till|Last Amended on)\s*[\d][\d .\-]*", " ", text)
     text = MARKER.sub("", text)
@@ -153,6 +160,7 @@ def clean_body(text: str) -> str:
 
 
 def build_vocab(texts) -> Counter:
+    """Lowercased word-frequency counter over all `texts`, for join_ocr_splits."""
     vocab: Counter = Counter()
     for t in texts:
         vocab.update(w.lower() for w in re.findall(r"[A-Za-z]+", t))
@@ -170,6 +178,8 @@ def join_ocr_splits(text: str, vocab: Counter | None, min_count: int = 10) -> st
         return text
 
     def repl(m: re.Match) -> str:
+        """Join the two matched tokens if the joined word is common enough; else
+        leave the match unchanged."""
         a, b = m.group(1), m.group(2)
         j = (a + b).lower()
         cj = vocab.get(j, 0)
@@ -189,6 +199,7 @@ def join_ocr_splits(text: str, vocab: Counter | None, min_count: int = 10) -> st
 # --------------------------------------------------------------------------- numbering
 
 def num_key(num: str) -> tuple[int, str]:
+    """Sort key for a section number string ("25A" -> (25, "A"))."""
     m = re.match(r"(\d+)\s?([A-Z]*)", num)
     return (int(m.group(1)), m.group(2)) if m else (0, "")
 
@@ -277,6 +288,8 @@ def _fuzzy(head: str, n: int = 14) -> str:
 # --------------------------------------------------------------------------- splitters
 
 def split_section_table(text: str) -> Result:
+    """Split a CSV-derived "Section N — Heading" / body text layout into
+    sections; expected/found are the integer run implied by the numbers seen."""
     sections: list[Section] = []
     cur: Section | None = None
     for line in text.splitlines():
@@ -340,6 +353,10 @@ def _locate(body: str, toc: list[tuple[str, str]], heading_first: bool):
 
 
 def split_pdf(text: str, vocab: Counter | None = None) -> Result:
+    """Split a Pakistan Code PDF's flattened text into sections: locate the
+    CONTENTS table's entries in the body (trying both the normal and the
+    Constitution's heading-first layout, keeping whichever finds more), or
+    fall back to bare "N. Heading.—" numbering when there is no CONTENTS."""
     text = re.sub(r"\s+", " ", text)
     spans = page_spans(text)
     m_c = re.search(r"CONTENTS", text[:20000])
@@ -486,6 +503,7 @@ def windows(text: str, size: int = 1200) -> list[str]:
 
 
 def split(text: str, source_type: str, vocab: Counter | None = None) -> Result:
+    """Dispatch to split_section_table or split_pdf based on `source_type`."""
     if source_type == "statute_section_table":
         return split_section_table(text)
     return split_pdf(text, vocab)

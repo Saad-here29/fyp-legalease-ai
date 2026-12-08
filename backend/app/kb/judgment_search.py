@@ -32,6 +32,7 @@ PARAGRAPH_CHARS = 1200     # paragraph text returned with a hit (chat prompt): 3
 
 
 def paths() -> tuple[Path, Path]:
+    """(index path, metadata path) for the core judgments index."""
     idx = Path(settings.JUDGMENTS_INDEX_PATH)
     meta = Path(settings.JUDGMENTS_METADATA_PATH) if settings.JUDGMENTS_METADATA_PATH \
         else idx.with_name(idx.stem + "_meta.json")
@@ -50,6 +51,7 @@ def _sig(*files: Path) -> tuple | None:
 
 
 def scraped_paths() -> tuple[Path, Path]:
+    """(index path, metadata path) for the scraped judgments index (kb-v2 C3)."""
     return Path(settings.KB_SCRAPED_JUDGMENTS_INDEX_PATH), Path(settings.KB_SCRAPED_JUDGMENTS_METADATA_PATH)
 
 
@@ -131,6 +133,7 @@ def status() -> dict:
 
 
 def indexed_ids() -> frozenset[str]:
+    """doc_ids present in whichever of the core/scraped judgment indexes are ready."""
     return frozenset().union(*(ix.doc_ids for ix in (_INDEX, _SCRAPED) if ix.ready()))
 
 
@@ -226,6 +229,7 @@ def _around(full: str, window: str, limit: int) -> str:
 
 
 def reset() -> None:
+    """Drop both in-memory judgment indexes so the next search() reloads them."""
     global _INDEX, _SCRAPED
     _INDEX = _Index()
     _SCRAPED = _Index(scraped_paths, scraped=True)

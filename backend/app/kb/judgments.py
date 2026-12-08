@@ -39,6 +39,7 @@ MIN_PARAGRAPH_CHARS = 40
 
 
 def sha256_file(path: Path) -> str:
+    """SHA-256 of a file's bytes, read in 1 MiB blocks."""
     h = hashlib.sha256()
     with path.open("rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -67,6 +68,8 @@ def read_text(path: Path) -> tuple[str, dict]:
 
 
 def content_hash(text: str) -> str:
+    """SHA-256 of `text` with whitespace collapsed, for duplicate detection
+    independent of formatting."""
     return hashlib.sha256(" ".join(text.split()).encode("utf-8")).hexdigest()
 
 
@@ -93,6 +96,8 @@ def dedupe_key(rec: dict) -> tuple | None:
 
 
 def quality(text: str, info: dict) -> dict:
+    """Quality flags for a judgment's text (near_empty, needs_ocr, law_report,
+    and an `exclude` reason, or None if it is usable)."""
     # A publisher's copy carries ITS OWN citation in its first lines ("2009 YLR 991").
     # A judgment that merely cites precedents (PLD 1988 SC ...) further down is not one.
     top = text.lstrip()[:300]
@@ -272,10 +277,13 @@ def paragraphs(text: str) -> list[dict]:
 
 
 def slug(s: str) -> str:
+    """Lowercase, hyphen-separated, 80-char-max slug of `s` ("judgment" if empty)."""
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:80] or "judgment"
 
 
 def make_record(path: Path, text: str, info: dict, *, source: str, file_sha: str | None = None) -> dict:
+    """Build a full judgment record from a source file's extracted text:
+    metadata, quality flags, hashes and paragraphs."""
     meta = metadata(text, filename=path.name)
     q = quality(text, info)
     sha = file_sha or sha256_file(path)
@@ -299,6 +307,8 @@ REQUIRED = ("doc_id", "case_name", "court", "year", "judges", "case_number", "ci
 
 
 def validate(rec: dict) -> list[str]:
+    """Problems with a judgment record (missing/malformed fields); empty list
+    if it is well-formed."""
     errs = [f"missing {k}" for k in REQUIRED if k not in rec]
     if errs:
         return errs
@@ -381,6 +391,8 @@ def shown_prefix(rec: dict, n) -> str:
 # --------------------------------------------------------------------------- chunks
 
 def chunk_prefix(rec: dict, n: int) -> str:
+    """The indexed chunk prefix for paragraph `n`: "<case_name> (<court>,
+    <year>) - para <n>:", using the raw case_name (unlike shown_prefix)."""
     name = rec.get("case_name") or "Judgment"
     bits = ", ".join(str(x) for x in (rec.get("court"), rec.get("year")) if x)
     return f"{name}" + (f" ({bits})" if bits else "") + f" - para {n}:"
@@ -442,6 +454,7 @@ def select_pilot(recs: list[dict], n: int = 400) -> list[dict]:
 # --------------------------------------------------------------------------- index
 
 def index_paths() -> tuple[Path, Path]:
+    """(index path, metadata path) for the core judgments faiss index."""
     return Path(settings.KB_JUDGMENTS_INDEX_PATH), Path(settings.KB_JUDGMENTS_METADATA_PATH)
 
 

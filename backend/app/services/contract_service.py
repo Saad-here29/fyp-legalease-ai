@@ -67,12 +67,17 @@ _SYSTEM_PROMPT = (
 
 
 class ContractService:
+    """Contract drafting, compliance checking, editing, PDF export, and diffing."""
+
     def __init__(self, db: Session) -> None:
         self.db = db
 
     # ----- Draft -----------------------------------------------------------
 
     def draft(self, payload: ContractDraftRequest, user: User) -> Contract:
+        """Generate a contract's first version via the AI client from a template and
+        filled fields. Raises NotAuthorized if the user isn't a lawyer, ValidationFailed
+        if required template fields are missing."""
         if user.role != UserRole.LAWYER:
             raise NotAuthorized("Only lawyers can draft contracts.")
 
@@ -154,6 +159,8 @@ class ContractService:
     def check_compliance(
         self, contract_id: uuid.UUID, user: User, version_number: int | None = None
     ) -> ContractVersion:
+        """Run the deterministic keyword/placeholder checks for a version and store
+        the result on it. Defaults to the latest version when version_number is None."""
         contract = self._get_for_action(contract_id, user)
         version = self._get_version(contract, version_number)
 
@@ -188,6 +195,7 @@ class ContractService:
     # ----- PDF export ------------------------------------------------------
 
     def export_pdf(self, contract_id: uuid.UUID, user: User, version_number: int | None = None) -> bytes:
+        """Render the given (or latest) version's content as a PDF."""
         from app.services.contract_pdf import render_contract_pdf
 
         contract = self.get(contract_id, user)
@@ -264,6 +272,7 @@ class ContractService:
     # ----- Read --------------------------------------------------------
 
     def get(self, contract_id: uuid.UUID, user: User) -> Contract:
+        """Fetch a contract the user may view. Raises NotFound if missing, NotAuthorized if denied."""
         contract = self.db.get(Contract, contract_id)
         if contract is None:
             raise NotFound("Contract not found.")
@@ -271,10 +280,13 @@ class ContractService:
         return contract
 
     def list_versions(self, contract_id: uuid.UUID, user: User) -> list[ContractVersion]:
+        """All saved versions of a contract the user may view, oldest first."""
         contract = self.get(contract_id, user)
         return list(contract.versions)
 
     def list_for_user(self, user: User) -> list[Contract]:
+        """Contracts visible to this user: for lawyers, ones they created; for
+        clients, ones linked to their cases. Returns an empty list for any other role."""
         if user.role == UserRole.LAWYER:
             return list(
                 self.db.query(Contract)

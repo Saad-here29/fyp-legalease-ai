@@ -110,14 +110,17 @@ def _check_facts(hid: str, who: str, facts: list[dict[str, Any]]) -> None:
 
 
 def notice() -> str:
+    """The mock-data disclaimer shown to the user for the hearing catalogue."""
     return _load()["notice"]
 
 
 def review_status() -> str:
+    """The catalogue's review-status note, shown alongside a hearing's public scenario view."""
     return _load()["review_status"]
 
 
 def all_hearings() -> list[dict[str, Any]]:
+    """Every ready-made hearing record (not including real-case hearings; see register())."""
     return list(_load()["hearings"])
 
 
@@ -128,10 +131,12 @@ _CASE_HEARINGS: dict[str, dict[str, Any]] = {}
 
 
 def register(h: dict[str, Any]) -> None:
+    """Caches a real-case hearing (built by case_brief.to_hearing) in-process, keyed by its id."""
     _CASE_HEARINGS[h["id"]] = h
 
 
 def get(hearing_id: str) -> dict[str, Any]:
+    """The hearing record for `hearing_id`, from the real-case cache or the catalogue. Raises NotFound."""
     if hearing_id in _CASE_HEARINGS:
         return _CASE_HEARINGS[hearing_id]
     for h in _load()["hearings"]:
@@ -141,14 +146,17 @@ def get(hearing_id: str) -> dict[str, Any]:
 
 
 def is_hearing(scenario_id: str) -> bool:
+    """Whether `scenario_id` is a ready-made hearing in the catalogue."""
     return any(h["id"] == scenario_id for h in _load()["hearings"])
 
 
 def demo_scenarios() -> list[dict[str, Any]]:
+    """The preset demo entries (hearing, side, stage, witness) offered as quick-start options."""
     return list(_load()["demo"])
 
 
 def other(side: str) -> str:
+    """The other side's letter: "b" for "a" and vice versa."""
     return "b" if side == "a" else "a"
 
 
@@ -271,12 +279,14 @@ def summary_row(h: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------ scripted lines (no model call)
 
 def address(h: dict[str, Any], language: str) -> str:
+    """How counsel should address the judge, in the given language and the judge's gender."""
     if language == "ur":
         return "جناب عالی"
     return "My Lord" if h["judge"]["gender"] == "m" else "My Lady"
 
 
 def reader_line(h: dict[str, Any], language: str) -> str:
+    """The court reader's scripted line calling the case, in the given language."""
     if language == "ur":
         return f"سب کھڑے ہو جائیں۔ مقدمہ {h['caption']} پیش کیا جاتا ہے۔"
     return f"All rise. {h['case_no']}: {h['caption']} is called."
@@ -303,6 +313,7 @@ def opening_script(h: dict[str, Any], side: str, language: str) -> list[dict[str
 
 
 def witness_script(h: dict[str, Any], side: str, witness_id: str, language: str, with_case_call: bool) -> list[dict[str, str]]:
+    """Scripted lines calling a witness and inviting examination or cross-examination, no model call."""
     w = witness_of(h, side, witness_id)
     cross = w["for"] != side
     if language == "ur":
@@ -320,6 +331,7 @@ def witness_script(h: dict[str, Any], side: str, witness_id: str, language: str,
 
 
 def final_script(h: dict[str, Any], side: str, language: str, with_case_call: bool) -> list[dict[str, str]]:
+    """Scripted line inviting the user's final arguments after evidence has been heard, no model call."""
     me = h["parties"][side]
     if language == "ur":
         text = "عدالت نے شہادت سن لی ہے۔ وکیل صاحب، اب اپنی آخری بحث پیش کریں۔"
@@ -330,6 +342,7 @@ def final_script(h: dict[str, Any], side: str, language: str, with_case_call: bo
 
 
 def order_announcement(language: str) -> dict[str, str]:
+    """Scripted line announcing that the court is about to give its order, in the given language."""
     return {"persona": "reader",
             "text": "عدالت اب اپنا حکم سنائے گی۔" if language == "ur" else "The court will now announce its order."}
 
@@ -485,5 +498,6 @@ def witness_scenario(h: dict[str, Any], side: str, witness_id: str) -> tuple[dic
 
 
 def build_order_system(h: dict[str, Any], side: str, language: str, glossary: str = "") -> str:
+    """The system prompt for the model call that writes the judge's final order."""
     return ORDER_SYSTEM.format(judge=h["judge"]["name"], case=_case_block(h, side),
                                language=prompts.LANGUAGE_RULE[language] + (" " + glossary if glossary else ""))

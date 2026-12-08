@@ -14,6 +14,8 @@ class SimulatorBusy(AppException):
 
 
 class SessionEnded(AppException):
+    """Raised when an action is attempted on a session that has already ended."""
+
     status_code = 409
     code = "session_ended"
     message = "This session has already ended."
@@ -21,6 +23,8 @@ class SessionEnded(AppException):
 
 
 class SessionActive(AppException):
+    """Raised when feedback or another end-of-session action is requested before the session ends."""
+
     status_code = 409
     code = "session_active"
     message = "This session is still running."
@@ -28,6 +32,8 @@ class SessionActive(AppException):
 
 
 class TimeLimitReached(AppException):
+    """Raised when a turn is sent after the hearing's time limit has already run out."""
+
     status_code = 409
     code = "time_limit_reached"
     message = "Time is up."
@@ -35,6 +41,8 @@ class TimeLimitReached(AppException):
 
 
 class FeedbackInvalid(AppException):
+    """Raised when the model's feedback/scoring JSON cannot be parsed."""
+
     status_code = 502
     code = "feedback_invalid"
     message = "The feedback could not be read."

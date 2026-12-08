@@ -37,6 +37,7 @@ _META: list[dict] = []
 # ---- Metadata field helpers (handles both seed + corpus_builder formats) ----
 
 def record_text(m: dict) -> str:
+    """The record's body text, from either metadata shape ("text" or "content")."""
     return m.get("text") or m.get("content") or ""
 
 
@@ -183,6 +184,8 @@ def similarity_threshold() -> float:
 
 
 def passes_filters(meta: dict, filters: dict | None) -> bool:
+    """Whether a result's metadata contradicts none of `filters` (court,
+    year range, case_type); missing metadata on the record always passes."""
     # Filters are *exclusive on contradiction only* — a record with
     # no court / no year metadata is KEPT, because absence of
     # metadata in the corpus shouldn't punish the user (the SC

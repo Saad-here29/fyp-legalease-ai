@@ -187,6 +187,9 @@ _RAW = """
 
 @dataclass(frozen=True)
 class Term:
+    """One glossary entry: the correct Urdu spelling, its Roman-Urdu readings, English gloss and
+    known misspellings."""
+
     urdu: str
     roman: tuple[str, ...]
     english: str
@@ -213,6 +216,7 @@ _MARKS = re.compile("[ً-ٰٟۖ-ۭ‌‍]")
 
 
 def norm(word: str) -> str:
+    """Folds look-alike Urdu letters and strips diacritics so equivalent spellings compare equal."""
     w = unicodedata.normalize("NFKC", word).translate(_MAP)
     return _MARKS.sub("", w)
 
@@ -242,6 +246,7 @@ def correct(text: str, threshold: int = THRESHOLD) -> tuple[str, list[dict]]:
                 changes.append({"from": v, "to": t.urdu, "score": 100})
 
     def fix(m: re.Match) -> str:
+        """Replaces one matched word with its glossary spelling if it is a known or fuzzy-matched misspelling."""
         word = m.group(0)
         key = norm(word)
         if len(key) < MIN_LEN or key in _LOOKUP and norm(_LOOKUP[key]) == key:

@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """All application configuration, loaded from environment variables / .env."""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -34,10 +36,12 @@ class Settings(BaseSettings):
 
     @property
     def is_development(self) -> bool:
+        """True when APP_ENV is development/dev/local."""
         return self.APP_ENV.lower() in {"development", "dev", "local"}
 
     @property
     def cors_origins_list(self) -> list[str]:
+        """CORS_ORIGINS split into a list of trimmed, non-empty origins."""
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
     # ===== Database =====
@@ -246,6 +250,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Cached Settings instance, built once per process."""
     return Settings()
 
 

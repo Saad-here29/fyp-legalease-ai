@@ -116,6 +116,7 @@ def _encoder():
 
 
 def count_tokens(text: str) -> int:
+    """Token count via the o200k encoder, or a character-based estimate if unavailable."""
     enc = _encoder()
     if enc is not None:
         return len(enc.encode(text))
@@ -248,6 +249,7 @@ INDEX_NOT_READY = {
 
 
 def fixed_reply(texts: dict[str, str], lang: str) -> str:
+    """Pick the Urdu or English variant of a fixed reply text by detected language."""
     return texts["ur" if lang == "ur" else "en"]
 
 
@@ -287,6 +289,7 @@ CITATION_EXTRAS = ("section", "heading", "source_url", "doc_id")
 
 
 def citation_extras(passage: dict) -> dict:
+    """The kb-v2 fields (section, heading, source_url, doc_id) present on a passage, if any."""
     return {k: passage[k] for k in CITATION_EXTRAS if passage.get(k) is not None}
 
 
@@ -526,6 +529,8 @@ def distinctive_terms(message: str, passages: list[dict]) -> dict:
 
 
 def shares_term(text: str, terms: dict) -> bool:
+    """True if `text` mentions one of `terms`' terms of art, named statutes, or section numbers
+    (as built by distinctive_terms) — the bar for including a case paragraph."""
     from app.ai.citation_check import _ALIAS_RE, _find_refs, _owner_matches, _squash, _statute_words
     low = (text or "").lower()
     if any(re.search(r"\b" + re.escape(t) + r"\b", low) for t in terms["terms"]):
@@ -695,6 +700,7 @@ def renumber_sources(text: str, passages: list[dict]) -> tuple[str, list[dict]]:
     new = {old: order.index(canon[old]) + 1 for old in range(len(passages))}
 
     def renum(m: re.Match) -> str:
+        """Rewrite one [n] marker match to its new, gap-free source number."""
         n = int(m.group(1))
         return f"[{new[n - 1]}]" if 1 <= n <= len(passages) else m.group(0)
     out = _MARKER.sub(renum, text or "")
@@ -712,6 +718,8 @@ def _detect_language(text: str) -> str:
 
 
 class LegalChatService:
+    """RAG-grounded chat: retrieval, prompt assembly, citation checking, and session storage."""
+
     def __init__(self, db: Session) -> None:
         self.db = db
         self.ai = get_ai_client()
@@ -719,6 +727,7 @@ class LegalChatService:
     # ----- Sessions ------------------------------------------------------
 
     def list_sessions(self, user: User) -> list[ChatSession]:
+        """This user's chat sessions, most recently updated first."""
         stmt = (
             select(ChatSession)
             .where(ChatSession.user_id == user.id)
@@ -727,6 +736,8 @@ class LegalChatService:
         return list(self.db.scalars(stmt))
 
     def get_session(self, session_id: uuid.UUID, user: User) -> ChatSession:
+        """Fetch a session owned by this user. Raises NotFound if missing,
+        NotAuthorized if it belongs to someone else."""
         sess = self.db.get(ChatSession, session_id)
         if sess is None:
             raise NotFound("Chat session not found.")
@@ -735,6 +746,7 @@ class LegalChatService:
         return sess
 
     def get_history(self, session_id: uuid.UUID, user: User) -> list[ChatMessage]:
+        """All messages in a session owned by this user, in stored order."""
         sess = self.get_session(session_id, user)
         return list(sess.messages)
 

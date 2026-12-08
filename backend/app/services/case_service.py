@@ -68,6 +68,8 @@ class CaseService:
     # ----- Read ----------------------------------------------------------
 
     def list_for_user(self, user: User) -> list[Case]:
+        """Cases visible to this user: for lawyers, assigned or participating cases;
+        for clients, their own cases. Returns an empty list for any other role."""
         if user.role == UserRole.LAWYER:
             stmt = select(Case).where(
                 or_(
@@ -86,6 +88,7 @@ class CaseService:
         return list(self.db.scalars(stmt.order_by(Case.updated_at.desc())))
 
     def get(self, case_id: uuid.UUID, user: User) -> Case:
+        """Fetch a case the user may view. Raises NotFound if missing, NotAuthorized if denied."""
         case = self.db.get(Case, case_id)
         if case is None:
             raise NotFound("Case not found.")
@@ -93,6 +96,7 @@ class CaseService:
         return case
 
     def detail(self, case_id: uuid.UUID, user: User) -> CaseDetail:
+        """Case view enriched with lawyer/client names, emails, and document count."""
         case = self.get(case_id, user)
         lawyer = self.db.get(User, case.assigned_lawyer_id) if case.assigned_lawyer_id else None
         client = self.db.get(User, case.client_id) if case.client_id else None
@@ -111,6 +115,8 @@ class CaseService:
         )
 
     def timeline(self, case_id: uuid.UUID, user: User) -> list[CaseTimelineEntry]:
+        """Build the case's chronological history from its creation, activity log
+        entries (status/client/hearing/details/research changes), and document uploads."""
         case = self.get(case_id, user)
         entries: list[CaseTimelineEntry] = []
 
@@ -242,6 +248,9 @@ class CaseService:
     # ----- Write ---------------------------------------------------------
 
     def create(self, payload: CaseCreate, creator: User) -> Case:
+        """Create a case for a lawyer, optionally resolving/linking a client by id or
+        email. Auto-assigns status to ASSIGNED when a client is linked up front,
+        and logs/notifies accordingly. Raises NotAuthorized if the creator isn't a lawyer."""
         if creator.role != UserRole.LAWYER:
             raise NotAuthorized("Only lawyers can create cases.")
 
@@ -355,6 +364,7 @@ class CaseService:
             )
 
         def show(v):
+            """Render a value for audit logging, using isoformat for date/time types."""
             return v.isoformat() if hasattr(v, "isoformat") else v
 
         old_hearing = hearing_snapshot(case)
@@ -381,6 +391,8 @@ class CaseService:
     def assign_client_by_email(
         self, case_id: uuid.UUID, client_email: str, user: User
     ) -> Case:
+        """Link (or replace) the case's client by email. Moves a CREATED case to
+        ASSIGNED and logs/notifies the change. Only the assigned lawyer may call this."""
         case = self.get(case_id, user)
         if user.role != UserRole.LAWYER or case.assigned_lawyer_id != user.id:
             raise NotAuthorized("Only the assigned lawyer can assign a client.")
@@ -447,6 +459,8 @@ class CaseService:
     def update_status(
         self, case_id: uuid.UUID, new_status: CaseStatus, user: User
     ) -> Case:
+        """Move the case to a new status if the transition is allowed, logging and
+        notifying the change. Raises IllegalStateTransition for a disallowed move."""
         case = self.get(case_id, user)
         if user.role != UserRole.LAWYER or case.assigned_lawyer_id != user.id:
             raise NotAuthorized("Only the assigned lawyer can change case status.")
@@ -507,6 +521,7 @@ class CaseService:
     # ----- Stats (used by dashboards) ------------------------------------
 
     def stats_for_user(self, user: User) -> dict:
+        """Dashboard summary for this user: totals by status plus the next 5 upcoming hearings."""
         cases = self.list_for_user(user)
         active = [c for c in cases if c.status != CaseStatus.CLOSED]
         return {

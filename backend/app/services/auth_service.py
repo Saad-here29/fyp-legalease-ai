@@ -64,6 +64,8 @@ def _new_otp() -> str:
 
 
 class AuthService(BaseService):
+    """Signup, OTP verification, login/refresh/logout and password reset flows."""
+
     def __init__(self, db: Session, request=None):
         super().__init__(db, request)
         self.users = UserRepository(db)
@@ -149,6 +151,7 @@ class AuthService(BaseService):
 
     # ===== RESEND OTP =====
     def resend_otp(self, email: str) -> dict:
+        """Issue a fresh OTP for an unverified account; silent no-op for unknown/verified emails."""
         user = self.users.get_by_email(email.lower())
         if user is None:
             # Don't reveal whether the email exists
@@ -212,6 +215,8 @@ class AuthService(BaseService):
 
     # ===== LOGIN =====
     def login(self, *, email: str, password: str) -> LoginResponse:
+        """Authenticate by email/password. Raises InvalidCredentials on bad email/password
+        and AccountLocked if unverified, inactive, or after too many failed attempts."""
         user = self.users.get_by_email(email.lower())
         if user is None:
             self.audit("LOGIN_FAILED_NO_USER", user_id=None, new_values={"email": email})
@@ -233,6 +238,7 @@ class AuthService(BaseService):
 
         if not verify_password(password, user.password_hash):
             user.failed_login_count += 1
+            # Lockout = deactivation: only reset_password() sets is_active back to True.
             if user.failed_login_count >= MAX_FAILED_ATTEMPTS:
                 user.is_active = False
                 self.audit(
@@ -260,6 +266,9 @@ class AuthService(BaseService):
 
     # ===== REFRESH =====
     def refresh(self, refresh_token: str) -> TokenPair:
+        """Validate a refresh token and issue a new access/refresh pair.
+        Raises NotAuthenticated if the token is invalid, expired, the wrong kind,
+        the account is gone/inactive, or its token_version has been revoked."""
         try:
             payload = decode_token(refresh_token)
         except jwt.ExpiredSignatureError:
@@ -293,6 +302,8 @@ class AuthService(BaseService):
 
     # ===== FORGOT PASSWORD =====
     def forgot_password(self, email: str) -> dict:
+        """Send a password-reset OTP if the email belongs to a verified account.
+        Always returns the same message to avoid leaking whether an email is registered."""
         user = self.users.get_by_email(email.lower())
         # Always respond OK to avoid leaking which emails are registered
         if user is None or not user.is_verified:
@@ -307,6 +318,8 @@ class AuthService(BaseService):
 
     # ===== RESET PASSWORD =====
     def reset_password(self, email: str, otp: str, new_password: str) -> dict:
+        """Verify the reset OTP and set a new password, clearing lockout state.
+        Raises ValidationFailed if the account is unknown/unverified or the code is wrong/expired."""
         user = self.users.get_by_email(email.lower())
         if user is None or not user.is_verified:
             raise ValidationFailed(

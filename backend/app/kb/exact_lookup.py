@@ -49,6 +49,8 @@ _STOP_TITLE_WORDS = {"the", "act", "of", "and", "ordinance", "order", "code", "w
 
 
 def canon(num: str) -> str:
+    """Normalize a section/article number for comparison: strip spaces and
+    hyphens, uppercase the suffix ("302 - A" -> "302A")."""
     return re.sub(r"[\s-]", "", num or "").upper()
 
 

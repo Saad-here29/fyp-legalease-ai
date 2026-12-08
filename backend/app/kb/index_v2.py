@@ -38,6 +38,8 @@ CHUNK_FIELDS = ("doc_id", "title", "section", "heading", "source_tier", "categor
 # --------------------------------------------------------------------------- chunking
 
 def prefix_for(rec: dict) -> str:
+    """The "<Title> - s.<N> <Heading>:" (or title-only, when there is no
+    section) prefix a chunk of this record begins with."""
     sec, head = rec.get("section"), (rec.get("heading") or "").strip()
     if sec is None:
         return f"{rec['title']}:"
@@ -89,6 +91,7 @@ def chunk_record(rec: dict, tokenizer, prefix: str | None = None) -> list[dict]:
 
 
 def load_records(records_dir: Path) -> list[dict]:
+    """All records from every *.jsonl file directly in `records_dir`."""
     recs = []
     for path in sorted(records_dir.glob("*.jsonl")):
         recs += [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -116,6 +119,8 @@ class VectorCache:
                     self.vecs[k] = v
 
     def add(self, keys: list[str], vectors) -> None:
+        """Append a new shard with these vectors and merge them into the
+        in-memory cache."""
         import numpy as np
         n = len(list(self.dir.glob("shard_*.npz"))) + 1
         tmp = self.dir / f"shard_{n:05d}.tmp.npz"
@@ -174,6 +179,8 @@ def index_exclusion(rec: dict) -> str | None:
 
 
 def make_chunks(recs: list[dict], tokenizer) -> tuple[list[dict], dict[str, str]]:
+    """Chunk every non-excluded record. Returns (chunks, {doc_id: full section
+    text}); records index_exclusion() rejects are skipped entirely."""
     chunks, texts = [], {}
     for rec in recs:
         if index_exclusion(rec):
@@ -329,6 +336,8 @@ class _V2:
         return self.bm25
 
     def load(self) -> int:
+        """Load the active faiss_v2 index and metadata into memory if not
+        already loaded. Returns the chunk count (0 if the files are missing)."""
         if self.index is not None:
             return self.index.ntotal
         with self.lock:
@@ -360,6 +369,8 @@ def passage(chunk: dict, full: str) -> str:
 
 
 def catalog_repealed() -> frozenset[str]:
+    """catalog.repealed_v1_sources(), or an empty set if the catalog fails
+    to load (search must still work without it)."""
     from app.kb import catalog
     try:
         return catalog.repealed_v1_sources()
@@ -447,6 +458,8 @@ def search(query: str, top_k: int, filters: dict | None = None, *, hint_ids: lis
         from app.kb import lexical
 
         def key(h):
+            """Fusion key for a hit: its doc_id for v2 hits, else a per-object key
+            (v1 hits have no stable doc_id here)."""
             return h.get("doc_id") if h.get("kb") == "v2" else f"v1:{id(h)}"
         fused = lexical.rrf([[key(h) for h in hits], lexical_rank, hint_rank])
         hits.sort(key=lambda h: (-fused.get(key(h), 0.0), -h["relevance"]))
@@ -454,5 +467,6 @@ def search(query: str, top_k: int, filters: dict | None = None, *, hint_ids: lis
 
 
 def reset() -> None:
+    """Drop the in-memory v2 index so the next search() reloads it from disk."""
     global _V2_INDEX
     _V2_INDEX = _V2()

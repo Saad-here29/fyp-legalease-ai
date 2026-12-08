@@ -47,6 +47,8 @@ router = APIRouter()
 
 
 class AttachToCaseRequest(BaseModel):
+    """Request body to link an existing uploaded document to a case."""
+
     case_id: uuid.UUID
 
 
@@ -131,6 +133,7 @@ def _extraction_warning(file_type: FileType, text: str | None) -> str | None:
     summary="Which file types can have their text extracted on this server",
 )
 def upload_capabilities(user: CurrentUser):
+    """Report which file types can have their text extracted on this server."""
     ocr = ocr_available()
     return UploadCapabilities(
         ocr_available=ocr,
@@ -153,6 +156,7 @@ def upload_document(
     request: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
 ):
+    """Upload a legal document, extract its text (with OCR if needed), and persist its metadata."""
     if case_id is not None:
         from app.services.case_service import CaseService
         CaseService(db).get(case_id, user)        # 403/404 if this case is not the caller's (SEC: IDOR)
@@ -251,6 +255,7 @@ def attach_to_case(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Link an existing uploaded document to a case owned by the current lawyer."""
     from app.services.case_service import CaseService
     doc = db.get(Document, document_id)
     if doc is None:
@@ -289,6 +294,7 @@ def get_document(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Fetch a single document's metadata and extracted text."""
     doc = db.get(Document, document_id)
     if doc is None:
         raise NotFound("Document not found.")

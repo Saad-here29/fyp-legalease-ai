@@ -150,4 +150,5 @@ CONTRACT_TEMPLATES: dict[ContractType, dict] = {
 
 
 def get_template(contract_type: ContractType) -> dict:
+    """The clause template for a contract type. Raises KeyError if unknown."""
     return CONTRACT_TEMPLATES[contract_type]

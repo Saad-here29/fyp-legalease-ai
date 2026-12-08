@@ -12,6 +12,8 @@ _TITLE_SIZE = 16
 
 
 def render_contract_pdf(title: str, meta_lines: list[str], content: str) -> bytes:
+    """Render a title, grey meta lines, and word-wrapped body text onto A4 page(s),
+    paginating as needed, and return the resulting PDF bytes."""
     page_w, page_h = fitz.paper_size("a4")
     usable_w = page_w - 2 * _MARGIN
 

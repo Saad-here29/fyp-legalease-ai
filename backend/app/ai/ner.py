@@ -161,6 +161,7 @@ def _load():
 
 
 def start_background_load() -> None:
+    """Load the NER model on a daemon thread so the first request doesn't wait."""
     threading.Thread(target=_load, name="ner-load", daemon=True).start()
 
 
@@ -298,6 +299,8 @@ def relabel_own_case_number(text: str, raw: list[dict]) -> list[dict]:
 
 @dataclass
 class Entity:
+    """One deduplicated entity found across a document: its type, canonical
+    text, how many mentions merged into it, confidence, and first offset."""
     type: str
     text: str
     count: int
@@ -307,13 +310,17 @@ class Entity:
 
 @dataclass
 class NerResult:
+    """Entities extracted from a document, or available=False if the NER
+    model could not be loaded."""
     available: bool
     entities: list[Entity] = field(default_factory=list)
 
     def by_type(self, *types: str) -> list[Entity]:
+        """Entities whose type is one of `types`."""
         return [e for e in self.entities if e.type in types]
 
     def as_json(self) -> dict:
+        """Entities grouped by type, as {type: [{text, count, score}]}."""
         grouped: dict[str, list[dict]] = {}
         for e in self.entities:
             grouped.setdefault(e.type, []).append(
@@ -351,6 +358,8 @@ def merge_predictions(text: str, raw: list[dict]) -> list[Entity]:
 # ---- Public API ------------------------------------------------------------
 
 def extract_entities(text: str) -> NerResult:
+    """Run NER over `text` (truncated to MAX_CHARS) and return deduplicated
+    entities; available=False if the model never loaded."""
     ner = _load()
     if ner is None:
         return NerResult(available=False)
@@ -361,6 +370,7 @@ def extract_entities(text: str) -> NerResult:
     tok = ner.tokenizer
 
     def count_tokens(s: str) -> int:
+        """Subword token count of `s` under the NER model's tokenizer."""
         return len(tok(s, add_special_tokens=False)["input_ids"])
 
     chunks = chunk_text(text, count_tokens)

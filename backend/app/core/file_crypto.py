@@ -52,6 +52,7 @@ def _cipher() -> MultiFernet | None:
 
 
 def is_encrypted(path: Path) -> bool:
+    """Whether the file on disk starts with the encryption MAGIC marker."""
     with path.open("rb") as f:
         return f.read(len(MAGIC)) == MAGIC
 

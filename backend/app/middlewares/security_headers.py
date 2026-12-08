@@ -16,7 +16,10 @@ _DOCS_PATHS = {"/docs", "/redoc", "/openapi.json"}
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Adds security headers to every response, skipping CSP on the docs paths."""
+
     async def dispatch(self, request: Request, call_next) -> Response:
+        """Call through to the handler, then attach the security headers to its response."""
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

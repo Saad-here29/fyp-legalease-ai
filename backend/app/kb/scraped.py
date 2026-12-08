@@ -29,22 +29,27 @@ from app.scraping.parse import normalise_title
 
 
 def scraped_dir() -> Path:
+    """Root directory for scraped-law data, under the knowledge base."""
     return Path(settings.KB_DIR) / "scraped"
 
 
 def statute_records_dir() -> Path:
+    """Directory holding scraped statute section record files."""
     return scraped_dir() / "records" / "statutes"
 
 
 def judgment_records_dir() -> Path:
+    """Directory holding scraped judgment record files."""
     return scraped_dir() / "records" / "judgments"
 
 
 def index_paths() -> tuple[Path, Path]:
+    """(index path, metadata path) for the scraped statutes faiss index."""
     return Path(settings.KB_SCRAPED_INDEX_PATH), Path(settings.KB_SCRAPED_METADATA_PATH)
 
 
 def judgment_index_paths() -> tuple[Path, Path]:
+    """(index path, metadata path) for the scraped judgments faiss index."""
     return Path(settings.KB_SCRAPED_JUDGMENTS_INDEX_PATH), Path(settings.KB_SCRAPED_JUDGMENTS_METADATA_PATH)
 
 
@@ -84,6 +89,8 @@ class _Index:
         self.index, self.chunks, self.texts, self.excluded, self.sig = None, [], {}, frozenset(), None
 
     def ready(self) -> bool:
+        """Loaded and current (reloads on a changed file). False when
+        SCRAPED_V2 is off, a file is missing, or the pair can't be read."""
         if not settings.SCRAPED_V2:
             return False
         sig = _sig(*index_paths())
@@ -344,5 +351,6 @@ def research_updates() -> dict:
 
 
 def reset() -> None:
+    """Drop the in-memory scraped-statutes index so it reloads from disk."""
     global _INDEX
     _INDEX = _Index()

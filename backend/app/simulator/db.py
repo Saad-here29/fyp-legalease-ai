@@ -58,12 +58,14 @@ def _add_missing_columns() -> None:
 
 
 def init_db() -> None:
+    """Create any missing simulator tables and add any columns missing from an older database."""
     from app.simulator import models  # noqa: F401  (registers the tables)
     SimBase.metadata.create_all(bind=engine)
     _add_missing_columns()
 
 
 def init_db_once() -> None:
+    """Runs init_db() on first call only; later calls are a no-op for the life of the process."""
     global _ready
     if not _ready:
         init_db()
@@ -71,6 +73,7 @@ def init_db_once() -> None:
 
 
 def get_sim_db() -> Generator[Session, None, None]:
+    """FastAPI dependency: yields a simulator-DB session, initialising the tables if needed."""
     init_db_once()
     db = SessionLocal()
     try:

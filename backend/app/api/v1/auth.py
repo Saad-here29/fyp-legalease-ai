@@ -68,6 +68,7 @@ def register(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Validate the email, create a pending account, and send a verification OTP."""
     return AuthService(db, request).signup(payload)
 
 
@@ -82,6 +83,7 @@ def resend_otp(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Re-send the email verification code to the given address."""
     return AuthService(db, request).resend_otp(payload.email)
 
 
@@ -102,6 +104,7 @@ def verify_email(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Verify the OTP and activate the account so the user can sign in."""
     return AuthService(db, request).verify_otp(payload.email, payload.otp)
 
 
@@ -121,6 +124,7 @@ def login(
     response: Response,
     db: Session = Depends(get_db),
 ):
+    """Authenticate with email and password and issue an access/refresh token pair."""
     result = AuthService(db, request).login(
         email=payload.email, password=payload.password
     )
@@ -143,6 +147,7 @@ def refresh(
     response: Response,
     db: Session = Depends(get_db),
 ):
+    """Rotate the access and refresh token pair using a valid refresh token."""
     # Prefer cookie; fall back to body for non-browser clients
     token = request.cookies.get(REFRESH_COOKIE) or payload.refresh_token
     if not token:
@@ -167,6 +172,7 @@ def logout(
     response: Response,
     db: Session = Depends(get_db),
 ):
+    """Revoke the user's tokens and clear the authentication cookies."""
     AuthService(db, request).logout(user)
     clear_auth_cookies(response)
     return MessageResponse(message="Logged out successfully.")
@@ -181,6 +187,7 @@ def logout(
     summary="Return the authenticated user's profile",
 )
 def me(user: CurrentUser):
+    """Return the currently authenticated user's profile."""
     return user
 
 
@@ -198,6 +205,7 @@ def forgot_password(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Email a 6-digit password reset code to the given address."""
     result = AuthService(db, request).forgot_password(payload.email)
     return MessageResponse(message=result["message"])
 
@@ -213,6 +221,7 @@ def reset_password(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Verify the password reset OTP and set a new password for the account."""
     result = AuthService(db, request).reset_password(
         email=payload.email,
         otp=payload.otp,

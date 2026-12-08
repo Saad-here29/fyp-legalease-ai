@@ -18,6 +18,7 @@ OPTIONAL = ("provenance_note", "sectioned", "source_version", "category_source",
 
 
 def slugify(title: str) -> str:
+    """Lowercase, hyphen-separated slug of `title` (apostrophes dropped)."""
     return re.sub(r"[^a-z0-9]+", "-", title.lower().replace("'", "")).strip("-")
 
 
@@ -27,6 +28,7 @@ def _source_slug(source: str) -> str:
 
 
 def section_id(section: str) -> str:
+    """Id fragment for a section number: "s<n>" if numeric, else its slug."""
     return "s" + section if section[0].isdigit() else slugify(section)
 
 
@@ -84,6 +86,7 @@ def validate(rec: dict) -> list[str]:
         return errs
 
     def typ(k, *types):
+        """Record a type error for rec[k] if it isn't an instance of `types`."""
         if not isinstance(rec[k], types):
             errs.append(f"{k} has type {type(rec[k]).__name__}")
 

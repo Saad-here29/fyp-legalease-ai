@@ -23,6 +23,7 @@ router = APIRouter()
 
 @router.get("/stats", summary="Knowledge base size, categories, tiers and coverage")
 def kb_stats(user: CurrentUser):
+    """Return the knowledge base's size, categories, tiers and coverage."""
     return catalog.stats()
 
 
@@ -36,6 +37,7 @@ def kb_documents(
     year: int | None = Query(default=None, ge=1800, le=2100),
     status: str | None = None,
 ):
+    """List the laws in the knowledge base, optionally filtered by title, category, tier, jurisdiction, year or status."""
     docs = catalog.documents(q=q, category=category, tier=tier, jurisdiction=jurisdiction, year=year, status=status)
     return {"total": len(docs), "documents": docs}
 
@@ -49,17 +51,20 @@ def _law_or_404(doc_id: str) -> dict:
 
 @router.get("/documents/{doc_id}", summary="One law's metadata")
 def kb_document(doc_id: str, user: CurrentUser):
+    """Return one law's metadata."""
     return catalog.public_law(_law_or_404(doc_id))
 
 
 @router.get("/documents/{doc_id}/sections", summary="A law's section records (id, number, heading, preview)")
 def kb_sections(doc_id: str, user: CurrentUser):
+    """Return a law's section records (id, number, heading, preview)."""
     law = _law_or_404(doc_id)
     return {"doc_id": doc_id, "title": law["title"], "sections": catalog.sections(doc_id)}
 
 
 @router.get("/documents/{doc_id}/download", summary="All of a law's records as a JSON file")
 def kb_download(doc_id: str, user: CurrentUser):
+    """Download all of a law's records as a JSON file."""
     _law_or_404(doc_id)
     body = json.dumps(catalog.law_records(doc_id), ensure_ascii=False, indent=2)
     return Response(
@@ -71,6 +76,7 @@ def kb_download(doc_id: str, user: CurrentUser):
 
 @router.get("/documents/{doc_id}/original", summary="The saved original PDF/HTML, when one exists")
 def kb_original(doc_id: str, user: CurrentUser):
+    """Return the saved original PDF/HTML for a law, when one exists."""
     _law_or_404(doc_id)
     path = catalog.original_path(doc_id)
     if path is None:
@@ -81,6 +87,7 @@ def kb_original(doc_id: str, user: CurrentUser):
 
 @router.get("/records/{record_id:path}", summary="One section record, exactly in the spec's JSON format")
 def kb_record(record_id: str, user: CurrentUser):
+    """Return one section record, exactly in the knowledge base spec's JSON format."""
     rec = catalog.record(record_id)
     if rec is None:
         raise NotFound("No record with this id in the knowledge base.")
@@ -107,6 +114,7 @@ def kb_judgments(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
 ):
+    """List judgments with counts, courts, years, topics and a paginated, filterable list."""
     _judgments_on()
     in_index = judgment_search.indexed_ids()
     every, found = judgment_catalog.search_list(q=q, court=court, year=year, topic=topic,
@@ -123,6 +131,7 @@ def kb_judgments(
 
 @router.get("/judgments/{doc_id:path}", summary="One judgment: metadata, numbered paragraphs, provenance, status")
 def kb_judgment(doc_id: str, user: CurrentUser):
+    """Return one judgment's metadata, numbered paragraphs, provenance and index status."""
     _judgments_on()
     out = judgment_catalog.detail(doc_id, judgment_search.indexed_ids())
     if out is None:
@@ -134,6 +143,7 @@ def kb_judgment(doc_id: str, user: CurrentUser):
 
 @router.get("/updates", summary="Scraping update log: per run and source, fetched / new / changed / quarantined / indexed")
 def kb_updates(user: CurrentUser, limit: int = Query(default=60, ge=1, le=500)):
+    """Return the scraping update log: per run and source, counts of fetched / new / changed / quarantined / indexed records."""
     if not settings.SCRAPED_V2:
         raise NotFound("Scraped sources are not enabled on this server.")
     from app.kb import scraped

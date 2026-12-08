@@ -57,10 +57,13 @@ def _drop_after_rollback(session: Session) -> None:
 
 
 def case_link(case_id: uuid.UUID) -> str:
+    """Frontend path for a case, used as a notification's link."""
     return f"/cases/{case_id}"
 
 
 class NotificationService:
+    """Creates and reads in-app/email notifications for cases and documents."""
+
     def __init__(self, db: Session) -> None:
         self.db = db
         self.repo = NotificationRepository(db)
@@ -100,21 +103,26 @@ class NotificationService:
     # The events, one function each, so the callers stay one line.
 
     def hearing_set(self, case: Case, actor_id: uuid.UUID | None) -> None:
+        """Notify the case's lawyer and client that the hearing date/time/venue was set or changed."""
         snap = hearing_snapshot(case)
         phrase = hearing_phrase(snap["next_hearing_date"], snap["next_hearing_time"], snap["hearing_venue"])
         body = f"Hearing on {phrase}." if phrase else "Next hearing: not set."
         self.notify_case(case, "hearing_set", f"Hearing date set: {case.title}", body, actor_id=actor_id)
 
     def case_status(self, case: Case, old: str, new: str, actor_id: uuid.UUID | None) -> None:
+        """Notify the case's lawyer and client that its status changed from `old` to `new`."""
         self.notify_case(case, "case_status", f"Case status changed: {case.title}",
                          f"{STATUS_TEXT.get(old, old)} to {STATUS_TEXT.get(new, new)}.", actor_id=actor_id)
 
     def client_assigned(self, case: Case, client_id: uuid.UUID) -> None:
+        """Notify a client that they were linked to a case."""
         self.notify(client_id, "client_assigned", f"You were added to a case: {case.title}",
                     "Your lawyer linked you to this case.", case_id=case.id, link=case_link(case.id))
 
     def analysis_done(self, document_id: uuid.UUID, file_name: str, uploader_id: uuid.UUID,
                       case: Case | None) -> None:
+        """Notify that a document's analysis finished: the uploader alone if it has
+        no case, otherwise the case's lawyer and client plus the uploader."""
         title = f"Document analysis finished: {file_name}"[:200]
         if case is None:
             self.notify(uploader_id, "analysis_done", title, "The summary and review points are ready.",
@@ -159,12 +167,16 @@ class NotificationService:
     # ------------------------------------------------------------ reading (the API)
 
     def list(self, user: User, *, unread_only: bool = False, limit: int = 20) -> list[Notification]:
+        """This user's notifications, newest first, capped to at most 100."""
         return self.repo.list_for_user(user.id, unread_only=unread_only, limit=max(1, min(limit, 100)))
 
     def unread_count(self, user: User) -> int:
+        """Count of this user's unread notifications."""
         return self.repo.count_unread(user.id)
 
     def mark_read(self, notification_id: uuid.UUID, user: User) -> Notification:
+        """Mark one of this user's notifications as read (idempotent). Raises NotFound
+        if it doesn't exist or belongs to someone else."""
         n = self.repo.get_for_user(notification_id, user.id)
         if n is None:                       # someone else's notification looks the same as a missing one
             raise NotFound("Notification not found.")
@@ -175,6 +187,7 @@ class NotificationService:
         return n
 
     def mark_all_read(self, user: User) -> int:
+        """Mark all of this user's unread notifications as read. Returns the count updated."""
         count = self.repo.mark_all_read(user.id)
         self.db.commit()
         return count

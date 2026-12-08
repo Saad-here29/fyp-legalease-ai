@@ -48,6 +48,7 @@ _STOP = {
 
 
 def squash(s: str) -> str:
+    """Lowercase `s` with non-alphanumerics stripped and a leading "the" dropped."""
     return re.sub(r"[^a-z0-9]", "", (s or "").lower()).removeprefix("the")
 
 
@@ -67,6 +68,8 @@ def toc_entries(text: str) -> list[tuple[str, str]]:
     of 7 THE MUSLIM FAMILY LAWS ...") as entries. Numbers right after "of"
     and all-capitals titles are page headers either way, so they're skipped."""
     def clean(pattern):
+        """Entries from `pattern`, with page-header numbers and all-caps
+        titles filtered out."""
         out = []
         for m in pattern.finditer(text):
             number, title = m.group(1), m.group(2).strip()

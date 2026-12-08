@@ -30,6 +30,8 @@ from app.core.exceptions import AppException, ValidationFailed
 
 
 class BriefInvalid(AppException):
+    """Raised when the model's brief JSON cannot be parsed or is missing required fields."""
+
     status_code = 502
     code = "brief_invalid"
     message = "The brief could not be read."
@@ -109,6 +111,7 @@ BRIEF_SYSTEM = (
 
 
 def estimate_tokens(text: str) -> int:
+    """Rough token count for `text`, assuming CHARS_PER_TOKEN characters per token."""
     return (len(text) + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN
 
 
@@ -139,10 +142,12 @@ class CaseInput:
 
 
 def is_family(case_type: str) -> bool:
+    """Whether `case_type` is one of the family-law types this module briefs."""
     return case_type in FAMILY_TYPES
 
 
 def check_side(my_side: str) -> str:
+    """Returns `my_side` unchanged, or raises ValidationFailed if it is not petitioner/respondent."""
     if my_side not in SIDES:
         raise ValidationFailed(message="Choose whom you act for: petitioner or respondent.",
                                hint="Pick petitioner or respondent.")
@@ -308,10 +313,12 @@ def normalise(raw: str, passages: list[dict[str, str]]) -> dict[str, Any]:
 # ------------------------------------------------------------------ brief -> hearing
 
 def hearing_id(case_id: str) -> str:
+    """The hearing scenario id for a case, so the courtroom can load the brief as a hearing."""
     return f"case-{case_id}"
 
 
 def is_case_hearing(scenario_id: str) -> bool:
+    """Whether `scenario_id` is a case-brief hearing rather than a built-in demo scenario."""
     return scenario_id.startswith("case-")
 
 
@@ -333,6 +340,7 @@ def to_hearing(case: dict[str, Any], brief: dict[str, Any], my_side: str) -> dic
     opening_ur = brief.get("opening_ur") or "جناب عالی، میں فریق مخالف کی طرف سے پیش ہوں۔ ہم دعوے کی مخالفت کرتے ہیں۔"
 
     def party(side: str) -> dict[str, Any]:
+        """The hearing record for one side: own facts are public, the opposing side's are only its theory."""
         own = side == me
         facts = mine_facts if own else opp_facts
         return {

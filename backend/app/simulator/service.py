@@ -171,8 +171,12 @@ def cap_reply(text: str, language: str = "en", persona: str | None = None,
 
 
 class SimulatorService:
+    """All Practice Simulator operations for one request: scenario/hearing catalogue, sessions,
+    turns, hints, scoring and the real-case brief flow. Bound to one db session and one user."""
+
     @staticmethod
     def require_participant(user: User) -> None:
+        """Raises NotAuthorized unless `user` is a lawyer or a student (the only simulator roles)."""
         if user.role not in (UserRole.LAWYER, UserRole.STUDENT):
             raise NotAuthorized(
                 "The Practice Simulator is for law students and lawyers.",
@@ -188,6 +192,7 @@ class SimulatorService:
 
     @property
     def flavour(self) -> str:
+        """"lawyer" or "student", from the signed-in user's role; picks the prompt style and strictness."""
         return "lawyer" if self.user.role == UserRole.LAWYER else "student"
 
     def _owned_session(self, session_id: str) -> SimSession:
@@ -364,6 +369,7 @@ class SimulatorService:
     # ------------------------------------------------------------ catalogue
 
     def list_scenarios(self, topic=None, mode=None, difficulty=None, q=None) -> dict[str, Any]:
+        """The scenario library view: matching scenarios plus the filter options for the picker screen."""
         items = catalogue.search(topic, mode, difficulty, q)
         return {
             "items": items,
@@ -379,6 +385,8 @@ class SimulatorService:
     # ------------------------------------------------------------ sessions
 
     def start_session(self, scenario_id: str, language: str = "en", hotseat: bool = False) -> dict[str, Any]:
+        """Creates a new session for a catalogue scenario and saves its scripted opening line.
+        Raises ValidationFailed if hotseat is requested on a non-oral-argument scenario."""
         language = self._check_language(language)
         scenario = catalogue.get(scenario_id)
         if hotseat and scenario["mode"] != "oral_argument":
@@ -410,6 +418,7 @@ class SimulatorService:
         return self._session_view(sess, self._turns(sess.id))
 
     def set_language(self, session_id: str, language: str) -> dict[str, Any]:
+        """Changes an active session's language. Raises SessionEnded if the session already ended."""
         sess = self._owned_session(session_id)
         if sess.status != "active":
             raise SessionEnded()
@@ -418,10 +427,12 @@ class SimulatorService:
         return self._session_view(sess, self._turns(sess.id))
 
     def get_session(self, session_id: str) -> dict[str, Any]:
+        """The full view of one of the current user's sessions. Raises NotFound if not owned/found."""
         sess = self._owned_session(session_id)
         return self._session_view(sess, self._turns(sess.id))
 
     def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
+        """The current user's most recent sessions (newest first, at most `limit`), as summary rows."""
         rows = self.db.scalars(
             select(SimSession).where(SimSession.user_id == str(self.user.id))
             .order_by(SimSession.started_at.desc()).limit(limit))
@@ -438,6 +449,7 @@ class SimulatorService:
                        participant: str | None = None) -> list[dict]:
         """History as model messages. In two-lawyer mode each lawyer's line starts with [Lawyer A] or [Lawyer B]."""
         def said(text: str, who: str | None) -> str:
+            """Prefixes `text` with "[Lawyer A]"/"[Lawyer B]" in hotseat mode; unchanged otherwise."""
             return f"[Lawyer {who.upper()}] {text}" if hotseat and who else text
         msgs = [{"role": "user" if t.speaker == "user" else "assistant",
                  "content": said(t.text, t.participant) if t.speaker == "user" else t.text}
@@ -457,6 +469,8 @@ class SimulatorService:
         return [s[:prompts.OLDER_STATEMENT_CHARS] for s in older[-prompts.OLDER_STATEMENTS_MAX:]]
 
     def send_turn(self, session_id: str, text: str, participant: str | None = None) -> dict[str, Any]:
+        """Sends the user's answer, gets and saves the AI's reply (or replies), and returns the new turns.
+        Raises SessionEnded, TimeLimitReached or ValidationFailed if the turn cannot be accepted."""
         sess = self._owned_session(session_id)
         if sess.status != "active":
             raise SessionEnded()
@@ -584,6 +598,7 @@ class SimulatorService:
         return self._brief_view(c, row, cached=False)
 
     def get_case_brief(self, c: case_brief.CaseInput) -> dict[str, Any]:
+        """The cached brief for this case. Raises NotFound if no brief has been built for this lawyer."""
         self._require_lawyer()
         row = self.db.get(SimCaseBrief, c.case_id)
         if row is None or row.lawyer_id != str(self.user.id):
@@ -609,6 +624,8 @@ class SimulatorService:
 
     def start_hearing(self, hearing_id: str, side: str, stage: str = "called", witness_id: str | None = None,
                       strictness: str | None = None, language: str = "en") -> dict[str, Any]:
+        """Starts a courtroom session for a ready-made catalogue hearing. Raises NotFound for a
+        real-case hearing id (those start only through the case-brief endpoint)."""
         if case_brief.is_case_hearing(hearing_id):
             # A real case's hearing starts only through POST /simulator/case-briefs/{id}/start, which
             # checks that the user is the case's assigned lawyer.
@@ -754,6 +771,8 @@ class SimulatorService:
     # ------------------------------------------------------------ coach hint
 
     def hint(self, session_id: str) -> dict[str, Any]:
+        """Gets and saves one coach hint for a student session. Raises NotAuthorized in lawyer or
+        hotseat mode, SessionEnded if inactive, and ValidationFailed once the hint limit is reached."""
         sess = self._owned_session(session_id)
         if sess.hotseat:
             raise NotAuthorized("There is no coach in two-lawyer mode.",
@@ -785,6 +804,7 @@ class SimulatorService:
     # ------------------------------------------------------------ end + feedback
 
     def end_session(self, session_id: str) -> dict[str, Any]:
+        """Marks an active session ended and returns its feedback report (generating it if needed)."""
         sess = self._owned_session(session_id)
         if sess.status == "active":
             sess.status = "ended"
@@ -893,6 +913,7 @@ class SimulatorService:
     # ------------------------------------------------------------ progress
 
     def progress(self, student_id: str) -> dict[str, Any]:
+        """The current user's practice-progress summary. Raises NotAuthorized if `student_id` is not their own."""
         if str(student_id) != str(self.user.id):
             raise NotAuthorized("You can only see your own progress.",
                                 hint="Open your own progress page.")

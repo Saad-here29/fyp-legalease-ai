@@ -12,10 +12,13 @@ from app.simulator.db import SimBase
 
 
 def utcnow() -> datetime:
+    """The current time, timezone-aware (UTC), used as the default for every timestamp column."""
     return datetime.now(UTC)
 
 
 class SimSession(SimBase):
+    """One practice session: the scenario or hearing played, its settings, progress and final score."""
+
     __tablename__ = "sim_sessions"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -63,6 +66,8 @@ class SimCaseBrief(SimBase):
 
 
 class SimTurn(SimBase):
+    """One line of a session's transcript, spoken by the user, the AI (in some persona) or the coach."""
+
     __tablename__ = "sim_turns"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

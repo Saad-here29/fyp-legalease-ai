@@ -406,6 +406,7 @@ _MARKERS = {
 
 @dataclass
 class CitationCheck:
+    """Result of checking one answer's citations against the retrieved passages."""
     text: str
     verified: list[str] = field(default_factory=list)
     unverified: list[str] = field(default_factory=list)
@@ -414,6 +415,7 @@ class CitationCheck:
     cases_verified: list[str] = field(default_factory=list)    # judgments named and retrieved (kb-v2 C2)
 
     def summary(self) -> str:
+        """One-line counts of verified/unverified citations and removals, for logging."""
         out = (f"{len(self.verified)} verified, {len(self.unverified)} unverified, "
                f"{len(self.removed_case_citations)} case citations removed, "
                f"{len(self.removed_markers)} bad [n] markers removed")

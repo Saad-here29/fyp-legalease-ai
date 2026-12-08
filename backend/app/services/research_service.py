@@ -87,6 +87,8 @@ def with_kb_metadata(hit: dict) -> dict:
 
 
 def matches_kb_filters(hit: dict, f: dict) -> bool:
+    """True if a with_kb_metadata-enriched hit satisfies every given category/
+    jurisdiction/source_tier/year filter. False whenever the hit has no known kb metadata."""
     if not hit.get("_kb_meta"):
         return False
     if f.get("category") and (hit.get("category") or "").lower() != f["category"].lower():
@@ -113,6 +115,9 @@ def filter_coverage() -> dict:
 
 
 class ResearchService:
+    """Semantic search over the legal corpus (statutes and judgments) plus
+    LLM-based structured analysis of a passage."""
+
     def __init__(self, db: Session) -> None:
         self.db = db
         self._search_query: tuple[str, str] | None = None    # (query, rewrite), reused by search_judgments
@@ -152,6 +157,9 @@ class ResearchService:
         source_tier: int | None = None,
         include_repealed: bool = False,
     ) -> list[ResearchResult]:
+        """Semantic search for statute/corpus passages matching `query`, with optional
+        court/year/case_type filters and stricter knowledge-base filters (category,
+        jurisdiction, source_tier) applied over a wider candidate pool."""
         embeddings.build_or_load(self.db)
         search_query = self._rewrite(query)
         kb_filters = {"category": category, "jurisdiction": jurisdiction, "source_tier": source_tier,

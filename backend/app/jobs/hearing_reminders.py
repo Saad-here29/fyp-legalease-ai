@@ -19,11 +19,14 @@ from app.services.notification_service import NotificationService
 
 
 def run_once() -> int:
+    """Run the hearing-reminder sweep once in its own DB session. Returns the count sent."""
     with SessionLocal() as db:
         return NotificationService(db).run_hearing_reminders()
 
 
 def seconds_until_next_run(now: datetime | None = None, hour_utc: int | None = None) -> float:
+    """Seconds until the next run at `hour_utc` (default settings.NOTIFICATION_JOB_HOUR_UTC),
+    rolling over to tomorrow if that hour has already passed today."""
     now = now or datetime.now(UTC)
     hour = settings.NOTIFICATION_JOB_HOUR_UTC if hour_utc is None else hour_utc
     nxt = now.replace(hour=hour, minute=0, second=0, microsecond=0)

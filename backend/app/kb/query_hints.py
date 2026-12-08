@@ -42,6 +42,8 @@ def _resolve(pairs: list) -> tuple[list[str], list]:
 
 
 def hints() -> list[dict]:
+    """Parsed query hints, reloaded when query_hints.json changes; [] if it
+    is missing or unreadable."""
     p = _path()
     try:
         st = p.stat()
@@ -100,4 +102,5 @@ def exact_doc_ids(question: str) -> list[str]:
 
 
 def reset() -> None:
+    """Force the next hints() call to reread query_hints.json from disk."""
     _CACHE.update(sig=None, hints=[])
