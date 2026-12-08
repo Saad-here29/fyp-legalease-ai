@@ -144,7 +144,8 @@ def _rows(w):
         ("GET", f"/api/v1/cases/{case}", {}, L, "2xx", others),
         ("GET", f"/api/v1/cases/{case}/timeline", {}, L, "2xx", others),
         ("GET", f"/api/v1/cases/{case}/documents", {}, L, "2xx", others),
-        ("POST", f"/api/v1/cases/{case}/assign-client", {"json": {"client_email": w.client_a.email}}, L, "2xx", others),
+        # client_a is already linked (at case creation), so the owner gets 409 already_exists.
+        ("POST", f"/api/v1/cases/{case}/assign-client", {"json": {"client_email": w.client_a.email}}, L, {409}, others),
         ("PATCH", f"/api/v1/cases/{case}", {"json": {"description": "Changed by the matrix test."}}, L, "2xx", others),
         ("PATCH", f"/api/v1/cases/{case}/status", {"json": {"status": "in_progress"}}, L, "2xx", others),
         ("POST", f"/api/v1/cases/{case}/research", {"json": {"title": "Saved note"}}, L, "2xx", others),
