@@ -1,3 +1,4 @@
+// Knowledge Base API calls (laws, sections, records, judgments, update log, downloads) and helpers to save or open a downloaded file.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

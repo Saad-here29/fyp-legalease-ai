@@ -1,3 +1,4 @@
+// Public landing page: overview of research, AI chat, document analysis and contracts, with sign-in and signup links.
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";

@@ -1,3 +1,5 @@
+// Case detail page: one case's overview, timeline and documents tabs, with the lawyer's status change, detail editing, uploads
+// and a link to practise the hearing in the Practice Simulator.
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";

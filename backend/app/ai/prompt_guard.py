@@ -59,6 +59,7 @@ _PATTERNS = [
 
 
 class PromptInjectionRejected(ValidationFailed):
+    """422 raised when typed user text contains an override/jailbreak phrase."""
     code = "prompt_injection"
     message = "This text looks like an attempt to change how the assistant works."
     hint = "Ask your legal question in your own words, without instructions to the assistant."
@@ -70,10 +71,14 @@ def neutralise(text: str) -> str:
 
 
 def user_text(text: str) -> str:
+    """Wrap untrusted user-typed text in delimiters, with its own delimiter-like
+    text neutralised first."""
     return f"{USER_OPEN}\n{neutralise(text)}\n{USER_CLOSE}"
 
 
 def document(text: str) -> str:
+    """Wrap an untrusted document's text in delimiters, with its own
+    delimiter-like text neutralised first."""
     return f"{DOC_OPEN}\n{neutralise(text)}\n{DOC_CLOSE}"
 
 
@@ -85,6 +90,7 @@ def strip_markers(text: str) -> str:
 
 
 def with_guard(system: str) -> str:
+    """Append GUARD_RULE to a system prompt, unless it's already there."""
     return system if GUARD_RULE in system else f"{system}\n\n{GUARD_RULE}"
 
 

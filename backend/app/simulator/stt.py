@@ -28,6 +28,8 @@ ALLOWED = ("webm", "ogg", "opus", "wav", "mp3", "m4a", "mp4", "flac", "mpeg", "m
 
 
 class STTUnavailable(AppException):
+    """Raised when the Groq Whisper call fails or the audio is rejected (too large, bad format)."""
+
     status_code = 503
     code = "stt_unavailable"
     message = "Server speech recognition is not available right now."

@@ -1,3 +1,4 @@
+// Legal research API calls: search, library stats and AI analysis of a passage.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

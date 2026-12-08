@@ -1,3 +1,4 @@
+// Lawyer dashboard: caseload figures, upcoming hearings, recent cases and recent AI chats, with a New case shortcut.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";

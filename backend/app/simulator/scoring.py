@@ -110,6 +110,7 @@ def overall(scores: dict[str, int | None]) -> float | None:
 
 
 def band(score: float | None) -> str:
+    """The qualitative label for an overall score, or "Not scored" when there is none."""
     if score is None:
         return "Not scored"
     if score >= 80:
@@ -157,6 +158,7 @@ def normalise(raw: dict[str, Any], user_texts: list[str]) -> dict[str, Any]:
 
 def session_stats(user_texts: list[str], hints_used: int, duration_seconds: int | None,
                   time_limit_seconds: int | None) -> dict[str, Any]:
+    """Simple session metrics for the feedback report: turn count, average answer length, timing."""
     words = [len(t.split()) for t in user_texts]
     return {
         "user_turns": len(user_texts),

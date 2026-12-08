@@ -33,6 +33,8 @@ def write_audit(
     new_values: dict[str, Any] | None = None,
     request: Request | None = None,
 ) -> None:
+    """Write one audit log row, pulling IP/user-agent from `request` if given.
+    Never raises — a logging failure is caught and logged, not propagated."""
     try:
         log = ActivityLog(
             user_id=user_id,

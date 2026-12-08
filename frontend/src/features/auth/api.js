@@ -1,3 +1,4 @@
+// Auth API calls (login, signup, OTP, password reset, refresh, logout) and extractAuthError() for user-facing error messages.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

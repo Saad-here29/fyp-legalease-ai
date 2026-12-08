@@ -42,6 +42,8 @@ def _rules() -> dict[str, str]:
 
 
 class SlidingWindowLimiter:
+    """In-memory, per-process sliding-window request counter keyed by an arbitrary string."""
+
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
@@ -60,6 +62,7 @@ class SlidingWindowLimiter:
             return 0.0
 
     def reset(self) -> None:
+        """Clear all tracked hits for every key (used by tests)."""
         with self._lock:
             self._hits.clear()
 

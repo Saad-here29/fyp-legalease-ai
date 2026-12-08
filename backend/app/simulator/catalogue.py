@@ -116,14 +116,17 @@ def _check_facts(s: dict[str, Any]) -> None:
 
 
 def notice() -> str:
+    """The catalogue-wide review status note (e.g. mock-data disclaimer) shown to the user."""
     return _load()["review_status"]
 
 
 def all_scenarios() -> list[dict[str, Any]]:
+    """Every scenario in the catalogue, full records (server-side use only)."""
     return list(_load()["scenarios"])
 
 
 def get(scenario_id: str) -> dict[str, Any]:
+    """The full scenario record for `scenario_id`, or raises NotFound if it does not exist."""
     for s in _load()["scenarios"]:
         if s["id"] == scenario_id:
             return s
@@ -131,6 +134,7 @@ def get(scenario_id: str) -> dict[str, Any]:
 
 
 def opening_line(s: dict[str, Any], language: str) -> str:
+    """The scenario's opening line in Urdu if `language` is "ur", else in English."""
     return s["opening_line_ur"] if language == "ur" else s["opening_line"]
 
 
@@ -157,6 +161,7 @@ def reveal(s: dict[str, Any]) -> dict[str, Any]:
 
 def search(topic: str | None = None, mode: str | None = None, difficulty: str | None = None,
            q: str | None = None) -> list[dict[str, Any]]:
+    """Public scenario views filtered by topic/mode/difficulty and a free-text match on title/summary/roles."""
     needle = (q or "").strip().lower()
     out = []
     for s in all_scenarios():

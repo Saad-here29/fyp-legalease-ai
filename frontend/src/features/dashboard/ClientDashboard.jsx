@@ -1,3 +1,4 @@
+// Client dashboard: the client's main case with its stage, next hearing, timeline and documents, plus their other cases.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";

@@ -32,6 +32,7 @@ router = APIRouter()
     summary="Size of the searchable library (passages and source statutes)",
 )
 def index_stats(_user: CurrentUser):
+    """Return the size of the searchable legal library, plus scraping freshness and filter coverage."""
     # Signed-in users only (Dec 2026 security pass; it was public for the
     # landing page, which now shows a fixed figure when signed out): library
     # counts plus scraping freshness (counts and dates only; cached, and
@@ -63,6 +64,7 @@ def search(
     user: CurrentUser,  # auth-gated, but no role restriction — all roles search
     db: Session = Depends(get_db),
 ):
+    """Run a semantic search over the legal library and return ranked statute and judgment passages."""
     prompt_guard.check_user_input(payload.query, "research query")
     scope = payload.scope if settings.JUDGMENTS_V2 else "statutes"
     service = ResearchService(db)
@@ -110,6 +112,7 @@ def analyze_passage(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Run a structured legal breakdown (Issue / Findings / Judgment / Legal Basis / Relevance) on a passage."""
     # Same split as /documents/analyze and /chat/message, minus the write
     # phase (nothing is persisted here). Phase 1 is the auth lookup, which
     # left a transaction open on this session: close it so no connection

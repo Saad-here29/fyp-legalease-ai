@@ -30,10 +30,14 @@ router = APIRouter()
 
 
 class AssignClientByIdRequest(BaseModel):
+    """Request body to assign a client to a case by client ID."""
+
     client_id: uuid.UUID
 
 
 class SaveResearchRequest(BaseModel):
+    """Request body to save a legal research result as a note on a case."""
+
     title: str
     citation: str | None = None
     excerpt: str | None = None
@@ -42,11 +46,13 @@ class SaveResearchRequest(BaseModel):
 
 @router.get("", response_model=list[CaseRead], summary="List cases visible to me")
 def list_cases(user: CurrentUser, db: Session = Depends(get_db)):
+    """List the cases visible to the current user."""
     return CaseService(db).list_for_user(user)
 
 
 @router.get("/stats", summary="My case stats — total / active / in-hearing / closed")
 def case_stats(user: CurrentUser, db: Session = Depends(get_db)):
+    """Return the current user's case counts by status (total / active / in-hearing / closed)."""
     return CaseService(db).stats_for_user(user)
 
 
@@ -62,6 +68,7 @@ def create_case(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Create a new case, optionally auto-linking an existing client by email."""
     return CaseService(db).create(payload, user)
 
 
@@ -75,6 +82,7 @@ def get_case(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Fetch a single case's details, including lawyer/client names and document count."""
     return CaseService(db).detail(case_id, user)
 
 
@@ -88,6 +96,7 @@ def case_timeline(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Return the activity timeline for a case."""
     return CaseService(db).timeline(case_id, user)
 
 
@@ -101,6 +110,7 @@ def case_documents(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """List the documents attached to a case."""
     CaseService(db).get(case_id, user)  # access check
     docs = (
         db.query(Document)
@@ -135,6 +145,7 @@ def assign_client(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Assign a registered client to a case by their email address."""
     return CaseService(db).assign_client_by_email(
         case_id, payload.client_email, user
     )
@@ -151,6 +162,7 @@ def update_case_details(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Edit a case's details such as case number, court, parties, next hearing, and summary."""
     return CaseService(db).update_details(case_id, payload, user)
 
 
@@ -165,6 +177,7 @@ def update_case_status(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Transition a case to a new status."""
     return CaseService(db).update_status(case_id, payload.status, user)
 
 
@@ -180,6 +193,7 @@ def save_research(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Save a legal research result as a timeline note on this case."""
     return CaseService(db).save_research_to_case(
         case_id=case_id,
         user=user,

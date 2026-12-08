@@ -1,3 +1,4 @@
+// Small tag showing a case's status in its design-system style.
 import { STATUS } from "./caseMeta";
 
 // Case status as a design-system tag (labels and styles in ./caseMeta.js).

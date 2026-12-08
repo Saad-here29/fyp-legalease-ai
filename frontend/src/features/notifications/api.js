@@ -1,3 +1,4 @@
+// Notifications API calls: list, unread count, and mark one or all as read.
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

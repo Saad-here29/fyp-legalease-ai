@@ -1,3 +1,4 @@
+// Login page: email and password sign-in; on success goes to the page the user came from or their dashboard (unverified emails go to OTP).
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";

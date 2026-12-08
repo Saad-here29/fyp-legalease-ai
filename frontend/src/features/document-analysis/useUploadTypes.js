@@ -1,3 +1,4 @@
+// Hook: the file types the server can extract text from, and the matching accept string for file inputs.
 import { useQuery } from "@tanstack/react-query";
 import { documentsApi } from "./api";
 

@@ -1,3 +1,4 @@
+// Knowledge Base judgment page: one judgment's metadata and numbered paragraphs; ?para=N scrolls to a paragraph.
 import { useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";

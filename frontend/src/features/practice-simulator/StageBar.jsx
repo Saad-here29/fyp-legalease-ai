@@ -1,3 +1,4 @@
+// Hearing stage bar for the simulator: shows the six stages and the buttons that move the hearing forward or end it.
 import { useState } from "react";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 

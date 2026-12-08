@@ -1,3 +1,4 @@
+// Contracts page: the list of drafted contracts (the lawyer's, or those shared with a client); lawyers start a new draft here.
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

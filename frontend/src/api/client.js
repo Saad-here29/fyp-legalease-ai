@@ -1,3 +1,4 @@
+// Shared axios client for the backend API: sends the auth cookies, and on a 401 refreshes the session once and retries (or clears it and goes to Login).
 import axios from "axios";
 import { API_BASE_URL, API_TIMEOUT_MS } from "@/constants";
 import { useAuthStore } from "@/store/authStore";

@@ -1,3 +1,4 @@
+// Hook: the knowledge-base scraping update log, or null when that feature is off.
 import { useQuery } from "@tanstack/react-query";
 import { kbApi } from "./api";
 

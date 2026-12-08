@@ -12,11 +12,14 @@ from app.middlewares.audit import write_audit
 
 
 class BaseService:
+    """Holds the DB session (and optional request) shared by every service subclass."""
+
     def __init__(self, db: Session, request: Request | None = None):
         self.db = db
         self.request = request
 
     def commit(self) -> None:
+        """Commit the current DB transaction."""
         self.db.commit()
 
     def audit(
@@ -29,6 +32,7 @@ class BaseService:
         old_values: dict[str, Any] | None = None,
         new_values: dict[str, Any] | None = None,
     ) -> None:
+        """Record an audit log entry for this action via the audit middleware."""
         write_audit(
             self.db,
             user_id=user_id,

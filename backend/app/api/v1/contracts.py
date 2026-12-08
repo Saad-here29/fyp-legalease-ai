@@ -51,6 +51,7 @@ def _to_detail(contract: Contract) -> ContractDetail:
 
 @router.get("", response_model=list[ContractRead], summary="List contracts visible to me")
 def list_contracts(user: CurrentUser, db: Session = Depends(get_db)):
+    """List the contracts visible to the current user."""
     return ContractService(db).list_for_user(user)
 
 
@@ -67,6 +68,7 @@ def draft_contract(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Draft a new contract from a template and the supplied field values."""
     for key, value in payload.fields.items():
         prompt_guard.check_user_input(value, f"contract field {key}")
     prompt_guard.check_user_input(payload.title, "contract title")
@@ -86,6 +88,7 @@ def get_contract(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Fetch a contract together with its latest version."""
     contract = ContractService(db).get(contract_id, user)
     return _to_detail(contract)
 
@@ -100,6 +103,7 @@ def list_versions(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Return the full version history for a contract."""
     return ContractService(db).list_versions(contract_id, user)
 
 
@@ -116,6 +120,7 @@ def edit_contract(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    """Save edited contract text as a new version and re-run the compliance and placeholder checks."""
     version = ContractService(db).edit(contract_id, payload.content, user)
     _audit(db, request, user, "CONTRACT_EDITED", contract_id, version_number=version.version_number)
     return version
@@ -133,6 +138,7 @@ def check_compliance(
     payload: ContractCheckComplianceRequest | None = None,
     db: Session = Depends(get_db),
 ):
+    """Run the required-clauses compliance checklist against a contract version's text."""
     version = ContractService(db).check_compliance(
         contract_id, user, payload.version_number if payload else None
     )
@@ -161,6 +167,7 @@ def export_pdf(
     version_number: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
+    """Export a contract version as a downloadable PDF."""
     pdf_bytes = ContractService(db).export_pdf(contract_id, user, version_number)
     _audit(db, request, user, "CONTRACT_PDF_EXPORTED", contract_id, version_number=version_number)
     return Response(content=pdf_bytes, media_type="application/pdf",
@@ -179,6 +186,7 @@ def diff_versions(
     to_version: int = Query(),
     db: Session = Depends(get_db),
 ):
+    """Return a line-by-line diff between two saved contract versions."""
     return ContractService(db).diff_versions(contract_id, user, from_version, to_version)
 
 
@@ -195,6 +203,7 @@ def suggest_clauses(
     payload: ContractCheckComplianceRequest | None = None,
     db: Session = Depends(get_db),
 ):
+    """Ask the model to draft text for required clauses the compliance check found missing."""
     result = ContractService(db).suggest_clauses(
         contract_id, user, payload.version_number if payload else None
     )

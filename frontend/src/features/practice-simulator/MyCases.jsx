@@ -1,3 +1,4 @@
+// "My cases" in the Practice Simulator: mock upcoming hearings to rehearse, each opening its brief and courtroom.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";

@@ -39,10 +39,13 @@ _LISTED: dict = {"key": None, "items": []}
 
 
 def records_dir() -> Path:
+    """Directory holding the core judgment record files."""
     return Path(settings.KB_DIR) / "judgments" / "records"
 
 
 def record_files() -> list[Path]:
+    """All judgment record files: the core set, plus scraped judgments when
+    SCRAPED_V2 is on."""
     files = sorted(records_dir().glob("*.jsonl"))
     if settings.SCRAPED_V2:
         files += sorted((Path(settings.KB_DIR) / "scraped" / "records" / "judgments").glob("*.jsonl"))
@@ -129,10 +132,12 @@ def listed(indexed: set[str] | frozenset[str] = frozenset()) -> list[dict]:
 
 
 def public(s: dict, indexed: set[str] | frozenset[str] = frozenset()) -> dict:
+    """The public fields of a summary, plus whether its doc_id is in `indexed`."""
     return {**{k: s.get(k) for k in PUBLIC}, "indexed": s["doc_id"] in indexed}
 
 
 def summary(doc_id: str) -> dict | None:
+    """The light summary for a judgment, or None if it is not usable/known."""
     return load().get(doc_id)
 
 
@@ -151,6 +156,7 @@ def record(doc_id: str) -> dict | None:
 
 
 def paragraph(doc_id: str, n: int) -> str | None:
+    """Text of paragraph `n` of a judgment, or None if missing or not found."""
     rec = record(doc_id)
     if rec is None:
         return None
@@ -158,6 +164,8 @@ def paragraph(doc_id: str, n: int) -> str | None:
 
 
 def detail(doc_id: str, indexed: set[str] | frozenset[str] = frozenset()) -> dict | None:
+    """Full public detail for a judgment (summary fields + all paragraphs),
+    or None if it is not usable/known."""
     s, rec = summary(doc_id), record(doc_id)
     if s is None or rec is None:
         return None
@@ -166,6 +174,7 @@ def detail(doc_id: str, indexed: set[str] | frozenset[str] = frozenset()) -> dic
 
 
 def stats(items: list[dict]) -> dict:
+    """Court, year and topic counts across `items`, for the Knowledge Base page."""
     years = Counter(s["year"] for s in items if s["year"])
     return {
         "courts": dict(Counter(s["court"] or "Unknown" for s in items).most_common()),
@@ -197,10 +206,12 @@ def search_list(*, q: str | None = None, court: str | None = None, year: int | N
 
 
 def excluded_counts() -> dict:
+    """{exclusion reason: count} of judgment records left out as unusable."""
     load()
     return dict(_STATE["excluded"])
 
 
 def reset() -> None:
+    """Force the next load() to reread every records file from disk."""
     _STATE.update(sig=None, usable={}, excluded=Counter(), files=0)
     _LISTED["key"] = None

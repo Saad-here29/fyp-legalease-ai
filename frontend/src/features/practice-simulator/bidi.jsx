@@ -1,3 +1,4 @@
+// Helpers for mixed English/Urdu text: right-to-left props for Urdu, and Mixed, which keeps English runs left-to-right.
 import { isUrdu } from "./meta";
 
 // Mixed English and Urdu text. An Urdu line is laid out right to left, but a run of English inside it (a case

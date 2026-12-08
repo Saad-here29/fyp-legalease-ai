@@ -1,3 +1,4 @@
+// Small shared Knowledge Base UI pieces (tier, status and scraped tags, source link) used by the KB, Research and AI Chat pages.
 import { Link } from "react-router-dom";
 import { kbRecordPath, shortDate } from "./kbFormat";
 

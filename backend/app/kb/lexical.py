@@ -44,6 +44,7 @@ _SECTION_REF = re.compile(r"\b(?:sections?|secs?\.?|s\.|u/s|articles?|arts?\.?)\
 
 
 def stem(w: str) -> str:
+    """Light plural stemming: "ies" -> "y", trailing "s" (not "ss") dropped."""
     if len(w) > 4 and w.endswith("ies"):
         return w[:-3] + "y"
     if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):
@@ -52,10 +53,13 @@ def stem(w: str) -> str:
 
 
 def tokens(text: str) -> list[str]:
+    """Lowercased, stemmed, stop-word-filtered word tokens of `text`."""
     return [stem(w) for w in _WORD.findall((text or "").lower().replace("-", " ")) if w not in STOP]
 
 
 def query_tokens(question: str) -> list[str]:
+    """tokens(question) plus TERMS glossary equivalents and section-number
+    tokens ("sec302") for any section/article reference named."""
     base = tokens(question)
     extra = [stem(t) for w in base for t in TERMS.get(w, [])]
     nums = [sec_token(n) for n in _SECTION_REF.findall(question or "")]
@@ -74,6 +78,8 @@ class BM25:
         self.post: dict[str, list[int]] = defaultdict(list)
 
     def add(self, doc_id: str, fields: list[tuple[str, int]], extra: list[str] = ()) -> None:
+        """Index one document: `fields` are (text, weight) pairs tokenized and
+        weighted; `extra` tokens (e.g. a section number) each get weight 3."""
         tf: Counter = Counter()
         for text, weight in fields:
             for t in tokens(text):
@@ -89,6 +95,7 @@ class BM25:
             self.post[t].append(i)
 
     def search(self, q_tokens: list[str], top: int = 30) -> list[tuple[str, float]]:
+        """Top `top` doc_ids by BM25 score against `q_tokens`, best first."""
         if not self.ids:
             return []
         n, avg = len(self.ids), sum(self.lens) / len(self.ids)
@@ -110,6 +117,7 @@ def sec_token(number: str) -> str:
 
 
 def section_token(section: str | None) -> list[str]:
+    """[sec_token(section)] if `section` starts with a digit, else []."""
     if not section or not re.match(r"\d", str(section)):
         return []
     return [sec_token(str(section))]

@@ -33,6 +33,8 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Authority:
+    """A law or judgment passage the judge or opposing counsel may cite in a turn."""
+
     kind: str          # "statute" or "judgment"
     citation: str      # "Muslim Family Laws Ordinance, 1961, s.7" or "Case name (Court, year), para N"
     text: str          # the passage, already trimmed

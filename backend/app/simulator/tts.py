@@ -31,6 +31,8 @@ MAX_CHARS = 700
 
 
 class TTSUnavailable(AppException):
+    """Raised when edge-tts cannot be reached to synthesize a line."""
+
     status_code = 503
     code = "tts_unavailable"
     message = "The server voice could not be reached."
@@ -39,6 +41,8 @@ class TTSUnavailable(AppException):
 
 @dataclass(frozen=True)
 class Voice:
+    """An edge-tts voice name with the rate and pitch offsets used to tell two roles apart."""
+
     name: str
     rate: str = "+0%"
     pitch: str = "+0Hz"
@@ -76,6 +80,8 @@ VOICES: dict[tuple[str, str, str], Voice] = {
 
 
 def voice_for(language: str, role: str, gender: str) -> Voice:
+    """The voice for (language, role, gender), falling back to "m" for an unrecognised gender. Raises
+    ValueError if no voice is mapped for the combination."""
     key = (language, role, gender if gender in GENDERS else "m")
     if key not in VOICES:
         raise ValueError(f"no voice for {key}")
@@ -91,12 +97,14 @@ def clean_text(text: str) -> str:
 
 
 def cache_dir() -> Path:
+    """The on-disk TTS cache directory, created if it does not already exist."""
     d = Path(settings.SIMULATOR_TTS_CACHE_DIR)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def cache_path(text: str, voice: Voice) -> Path:
+    """The cache file path for this exact text and voice (name, rate and pitch all affect the key)."""
     key = hashlib.sha256(f"{voice.name}|{voice.rate}|{voice.pitch}|{text}".encode()).hexdigest()
     return cache_dir() / f"{key}.mp3"
 

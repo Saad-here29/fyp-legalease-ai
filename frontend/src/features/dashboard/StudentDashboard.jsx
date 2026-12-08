@@ -1,3 +1,4 @@
+// Student dashboard: ask a concept question (opens AI Chat) or search statutes (opens Research), plus recent AI chats.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";

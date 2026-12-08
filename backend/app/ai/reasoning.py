@@ -94,6 +94,7 @@ def _encoder():
 
 
 def tokens(text: str) -> int:
+    """Token count of `text` (tiktoken if available, else a character estimate)."""
     enc = _encoder()
     return len(enc.encode(text)) if enc is not None else int(len(text) / 3.5) + 1
 
@@ -187,6 +188,8 @@ class Pacer:
         self.waited = 0.0
 
     def spend(self, cost: int) -> None:
+        """Block until a call costing `cost` tokens fits under the per-minute
+        budget, then record it as spent."""
         while True:
             now = self.clock()
             self.log = [(t, c) for t, c in self.log if now - t < 60]
@@ -211,6 +214,8 @@ def merge(replies: list[dict]) -> dict:
     seen: set[tuple[str, str]] = set()
 
     def add(dst: list, items) -> None:
+        """Append each dict item in `items` to `dst`, skipping ones already
+        seen (by their text/act + section/evidence key)."""
         for it in items if isinstance(items, list) else []:
             if not isinstance(it, dict):
                 continue
@@ -344,6 +349,8 @@ def drop_contradicted_absences(points: list[str], doc_text: str) -> tuple[list[s
 # --------------------------------------------------------------------------- the call
 
 def prompt_for(doc_text: str, hint: str, part: tuple[int, int] | None = None) -> str:
+    """Full user prompt for one reasoning call: schema, an optional "part N of
+    M" note, the uploader's document-type hint, and the guarded document text."""
     where = (f"This is part {part[0]} of {part[1]} of the document, in order. If this part holds the prayer or "
              "relief sought, include it as an argument of the party asking for it.\n\n") if part and part[1] > 1 else ""
     return (f"{SCHEMA}\n\n{where}Document type hint from the uploader: {hint}\n\n"
@@ -351,6 +358,8 @@ def prompt_for(doc_text: str, hint: str, part: tuple[int, int] | None = None) ->
 
 
 def parse_json(raw: str) -> dict:
+    """Parse a model reply as a JSON object, stripping any ```json fence and
+    surrounding text. Raises ValueError if no object is found."""
     s = (raw or "").strip()
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s)
     a, b = s.find("{"), s.rfind("}")
@@ -425,6 +434,7 @@ def _y(y: str) -> int:
 
 
 def dates_in(text: str) -> set[tuple[int, int, int]]:
+    """(day, month, year) tuples for every numeric and written date found in `text`."""
     out = set()
     for d, m, y in _NUMERIC_DATE.findall(text or ""):
         out.add((_y(y), int(m), int(d)))
@@ -564,6 +574,9 @@ def check(data: dict, doc_text: str, ner_texts: list[str]) -> dict:
     returned = kept = flagged = 0
 
     def one(raw, *, kind: str = "item") -> dict | None:
+        """Validate one model-returned item against the document: dropped if
+        it has no quotable evidence, the quote isn't in the document, or it
+        mentions a date/number/section/name not in the document."""
         nonlocal returned, kept, flagged
         if not isinstance(raw, dict):
             return None
@@ -593,6 +606,8 @@ def check(data: dict, doc_text: str, ner_texts: list[str]) -> dict:
         return out
 
     def many(raw, kind: str = "item") -> list[dict]:
+        """one() applied to each element of `raw` (if it's a list), dropped
+        items excluded."""
         return [x for x in (one(r, kind=kind) for r in (raw if isinstance(raw, list) else [])) if x]
 
     out: dict = {"document_type": one(data.get("document_type")),

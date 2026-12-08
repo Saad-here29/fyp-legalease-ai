@@ -1,3 +1,4 @@
+// Two-panel layout for the public auth pages: brand panel with a headline on the left, the form on the right.
 import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 import { ArchOutlines } from "@/components/common/ArchPattern";

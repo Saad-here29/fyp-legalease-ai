@@ -1,3 +1,4 @@
+// Knowledge Base law page: one law's metadata, its section records and the selected record (?record=), with downloads.
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";

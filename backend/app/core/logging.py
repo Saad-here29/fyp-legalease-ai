@@ -8,6 +8,8 @@ from app.core.config import settings
 
 
 def configure_logging() -> None:
+    """Replace loguru's default sink with a colorized stdout sink and a daily-rotating
+    file sink under logs/. Call once at app startup."""
     logger.remove()
     logger.add(
         sys.stdout,

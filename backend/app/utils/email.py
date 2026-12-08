@@ -157,6 +157,8 @@ def send_otp_email(email: str, otp: str, *, recipient_name: str | None = None) -
 
 
 def send_password_reset_email(email: str, otp: str) -> None:
+    """Send the password-reset OTP email; logs the OTP server-side if SMTP
+    isn't configured (dev fallback, never exposed in the API response)."""
     recipient = email.split("@")[0]
     html = _HTML_TEMPLATE.format(otp=otp, recipient=recipient).replace(
         "Verify your email", "Reset your password"

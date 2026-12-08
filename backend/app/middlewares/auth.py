@@ -46,6 +46,9 @@ def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
+    """FastAPI dependency resolving the current user from the access token
+    (cookie or Bearer header). Raises NotAuthenticated if missing, expired,
+    the wrong token kind, the account is gone/inactive, or the session was revoked."""
     token = _extract_token(request, credentials)
     if not token:
         raise NotAuthenticated("Missing access token.")

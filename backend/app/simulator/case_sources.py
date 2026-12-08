@@ -33,6 +33,7 @@ def _mock_cases() -> list[dict[str, Any]]:
 
 
 def list_cases(flavour: str) -> dict[str, Any]:
+    """The mock "My cases" list for the practice picker screen, plus the plug-in notices and hearing options."""
     return {
         "mock": True,
         "notice": "These are MOCK cases for practice. They are not your real cases.",

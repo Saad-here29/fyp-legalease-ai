@@ -1,3 +1,4 @@
+// Knowledge Base page: filterable list of the laws in the library, plus the Judgments tab and update log when enabled.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";

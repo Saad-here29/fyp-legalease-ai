@@ -1,3 +1,4 @@
+// Drag-and-drop upload strip listing the accepted file types; used by DocumentsPage and a case's Documents tab.
 import { useState } from "react";
 import { Upload, Loader2 } from "lucide-react";
 import { useUploadTypes } from "./useUploadTypes";

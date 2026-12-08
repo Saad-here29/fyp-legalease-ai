@@ -42,6 +42,7 @@ def category_overrides() -> list[dict]:
 
 
 def override_category(title: str | None) -> str | None:
+    """The hand-written category for `title`, or None if it has no override."""
     for o in category_overrides():
         if o["title"] == title:
             return o["category"]
@@ -49,10 +50,12 @@ def override_category(title: str | None) -> str | None:
 
 
 def kb_dir() -> Path:
+    """The knowledge-base root directory, from settings.KB_DIR."""
     return Path(settings.KB_DIR)
 
 
 def source_label(source: str | None) -> str:
+    """Display label for a record's raw `source` value."""
     if source and source.startswith("LegalEase corpus"):
         return CORPUS_LABEL
     return SOURCE_LABELS.get(source or "", source or "")
@@ -204,6 +207,7 @@ def data() -> dict:
 
 
 def reset() -> None:
+    """Force the next data() call to reload the catalog from disk."""
     _CACHE.clear()
     _CACHE["key"] = None
 
@@ -211,6 +215,7 @@ def reset() -> None:
 # --------------------------------------------------------------------------- API views
 
 def coverage(cmap: dict) -> dict:
+    """How much of the Pakistan Code's listed Acts the catalog's categories hold."""
     cats = cmap.get("categories", [])
     listed = sum(c.get("listed_count", 0) for c in cats)
     held = sum(c.get("held", 0) for c in cats)
@@ -225,11 +230,14 @@ def coverage(cmap: dict) -> dict:
 
 
 def stats() -> dict:
+    """Catalog-wide summary for the /kb stats endpoint: counts by set, category,
+    source tier and jurisdiction, plus index size and coverage."""
     from app.kb.index_v2 import active_paths
     d = data()
     laws = list(d["laws"].values())
 
     def count(key):
+        """Count of laws per distinct value of `key`, most common first."""
         out: dict[str, int] = {}
         for law in laws:
             k = law.get(key)
@@ -262,6 +270,7 @@ PUBLIC_LAW_FIELDS = ("doc_id", "title", "category", "category_source", "jurisdic
 
 
 def public_law(law: dict) -> dict:
+    """The subset of a law's fields safe to expose via the API, plus has_original."""
     out = {k: law.get(k) for k in PUBLIC_LAW_FIELDS}
     out["has_original"] = original_path(law["doc_id"]) is not None
     return out
@@ -269,6 +278,8 @@ def public_law(law: dict) -> dict:
 
 def documents(q: str | None = None, category: str | None = None, tier: int | None = None,
               jurisdiction: str | None = None, year: int | None = None, status: str | None = None) -> list[dict]:
+    """Public law listings matching all given filters, title-sorted. `q` matches
+    as whole words against the title, case-insensitively."""
     words = [w for w in re.findall(r"[a-z0-9]+", (q or "").lower()) if w]
     out = []
     for law in data()["laws"].values():
@@ -290,10 +301,13 @@ def documents(q: str | None = None, category: str | None = None, tier: int | Non
 
 
 def law(doc_id: str) -> dict | None:
+    """The catalog entry for `doc_id`, or None if there is no such law."""
     return data()["laws"].get(doc_id)
 
 
 def sections(doc_id: str) -> list[dict] | None:
+    """Section previews (id, section, heading, 200-char text preview) for a
+    law, or None if `doc_id` is not a known law."""
     law_ = law(doc_id)
     if law_ is None:
         return None
@@ -308,11 +322,14 @@ def sections(doc_id: str) -> list[dict] | None:
 
 
 def record(record_id: str) -> dict | None:
+    """A single section record by its doc_id, with the internal `_law` key
+    stripped, or None if it does not exist."""
     r = data()["records"].get(record_id)
     return None if r is None else {k: v for k, v in r.items() if k != "_law"}
 
 
 def law_records(doc_id: str) -> list[dict] | None:
+    """All section records for a law, in order, or None if `doc_id` is unknown."""
     law_ = law(doc_id)
     if law_ is None:
         return None
@@ -343,6 +360,8 @@ def original_path(doc_id: str) -> Path | None:
 # --------------------------------------------------------------------------- research metadata
 
 def v1_metadata(source: str | None) -> dict | None:
+    """Old-index metadata (category, year, jurisdiction, source_tier) for an
+    old-index source title, or None if it never matched a listing."""
     return data()["v1_meta"].get(source or "")
 
 

@@ -1,3 +1,4 @@
+// All app routes: public pages, then role-protected dashboards and feature pages, and a 404 fallback.
 import { Routes, Route } from "react-router-dom";
 import { ROUTES, ROLES } from "@/constants";
 import LandingPage from "@/features/landing/LandingPage";

@@ -1,3 +1,4 @@
+// Courtroom (or chambers) scene for a simulator session: lights whoever is speaking and shows their words as a subtitle.
 import { Maximize2, Minimize2 } from "lucide-react";
 import { isUrdu } from "../meta";
 import { ClientAvatar, CounselAvatar, JudgeAvatar, ReaderAvatar, WitnessAvatar } from "./Avatars";

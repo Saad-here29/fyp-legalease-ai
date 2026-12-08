@@ -31,6 +31,7 @@ _HAS_LATIN = re.compile(r"[a-z]")
 
 
 def normalise(text: str) -> str:
+    """Lowercases, folds Urdu letter variants and diacritics, and collapses punctuation and whitespace."""
     t = (text or "").lower().translate(_URDU_VARIANTS)
     t = _DIACRITICS.sub("", t)
     t = re.sub(r"[^\w\s'-]", " ", t)
@@ -49,20 +50,25 @@ def trigger_matches(trigger: str, text: str) -> bool:
 
 @dataclass(frozen=True)
 class Selection:
+    """The facts chosen for one turn: all public facts plus the hidden facts triggered this turn."""
+
     public: list[dict[str, Any]]
     hidden: list[dict[str, Any]]          # at most MAX_HIDDEN_PER_TURN, strongest match first
     does_not_know: list[str]
 
     @property
     def shown(self) -> list[dict[str, Any]]:
+        """Public and triggered hidden facts together, in the order to show the model."""
         return self.public + self.hidden
 
 
 def hidden_facts(scenario: dict[str, Any]) -> list[dict[str, Any]]:
+    """The scenario's hidden facts (the ones never shown unless a trigger matches)."""
     return [f for f in scenario["fact_sheet"]["facts"] if f["visibility"] == "hidden"]
 
 
 def select(scenario: dict[str, Any], user_text: str, max_hidden: int = MAX_HIDDEN_PER_TURN) -> Selection:
+    """Picks all public facts plus up to `max_hidden` hidden facts whose triggers match `user_text`."""
     sheet = scenario["fact_sheet"]
     text = normalise(user_text)
     scored = []
@@ -71,6 +77,8 @@ def select(scenario: dict[str, Any], user_text: str, max_hidden: int = MAX_HIDDE
         score = sum(1 for t in triggers if trigger_matches(t, text))
         if score:
             scored.append((-score, order, fact))
+    # A hidden fact reaches the AI only when the student's question hits its triggers:
+    # most trigger hits first, ties keep the scenario's order, so the reveal is deterministic.
     scored.sort(key=lambda x: (x[0], x[1]))
     return Selection(
         public=[f for f in sheet["facts"] if f["visibility"] == "public"],

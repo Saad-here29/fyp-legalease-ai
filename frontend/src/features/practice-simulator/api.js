@@ -1,3 +1,4 @@
+// Practice Simulator API calls (scenarios, sessions, hearings, turns, hints, transcription, case briefs, reports, progress) and apiError().
 import client from "@/api/client";
 import { ENDPOINTS } from "@/api/endpoints";
 

@@ -1,3 +1,4 @@
+// Email verification page: six-digit OTP entry with an expiry countdown and a resend cooldown.
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";

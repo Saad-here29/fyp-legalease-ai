@@ -78,6 +78,7 @@ _COMMUNITY_RE = re.compile(r"\b(?:" + "|".join(_COMMUNITY_EN) + r")s?\b", re.I)
 
 
 def norm(s: str | None) -> str:
+    """Lowercase `s` with everything but letters and digits stripped."""
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
 
@@ -88,11 +89,15 @@ def is_family_question(*texts: str) -> bool:
 
 
 def names_community(*texts: str) -> bool:
+    """Whether any text names a non-Muslim community (Christian, Hindu,
+    Parsi, Sikh), English or Urdu."""
     joined = " ".join(t for t in texts if t)
     return bool(_COMMUNITY_RE.search(joined)) or any(t in joined for t in _COMMUNITY_UR)
 
 
 def tier_of(source: str | None) -> str | None:
+    """"core" or "minority" depending on which law list `source` matches,
+    or None if it matches neither."""
     n = norm(source)
     if any(k in n for k in CORE):
         return "core"
@@ -109,6 +114,9 @@ class _FamilyIndex:
         self.lock = threading.Lock()
 
     def build(self) -> int:
+        """Load the family index from its cache file, or build it from the
+        main embeddings metadata if the cache is missing or stale. Returns
+        the window count (0 if the main index itself has none)."""
         if self.index is not None:
             return self.index.ntotal
         with self.lock:
@@ -208,6 +216,7 @@ _INDEX = _FamilyIndex()
 
 
 def search(query: str, top_k: int, *, minority: bool = False) -> list[dict]:
+    """Module-level entry point: search the shared family index singleton."""
     return _INDEX.search(query, top_k, minority=minority)
 
 
@@ -219,6 +228,7 @@ def start_background_load() -> None:
 
 
 def stats() -> dict:
+    """Window/chunk counts for the family index, for /health and diagnostics."""
     _INDEX.build()
     return {"windows": _INDEX.index.ntotal if _INDEX.index is not None else 0,
             "chunks": len(set(_INDEX.parent)),

@@ -229,6 +229,7 @@ class AIClient:
 
     @property
     def enabled(self) -> bool:
+        """Whether a usable AI provider was configured at startup."""
         return self.provider is not None
 
     # -------- Public API -------------------------------------------------
@@ -473,6 +474,7 @@ _singleton: AIClient | None = None
 
 
 def get_ai_client() -> AIClient:
+    """The process-wide AIClient, created on first call."""
     global _singleton
     if _singleton is None:
         _singleton = AIClient()

@@ -1,3 +1,4 @@
+// Markdown renderer for AI-generated content (chat answers, summaries, contracts), with safe HTML handling and citation links.
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { citeAnchor } from "./citations";

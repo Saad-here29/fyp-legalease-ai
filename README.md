@@ -33,12 +33,12 @@ powershell -ExecutionPolicy Bypass -File scripts\start_demo.ps1 -Safe  # fallbac
 | **Document Analysis** | Text extraction from PDF, DOCX and TXT, with Tesseract OCR for scans and images. An AI summary with clauses and points to review. Entities come from a fine-tuned legal NER model. An optional reasoning view (issues, arguments, statutes cited) shows the quoted evidence for every item. |
 | **Contract Drafting** | NDA, employment and service agreement templates, with version history and checks for required clauses and unfilled placeholders. |
 | **Case Management** | A five-state case lifecycle, client linking by email, case documents, an activity timeline and hearing dates. |
+| **Practice Simulator** | Court hearings for students and lawyers, in English and Urdu: ready-made family-law scenarios or a hearing built from one of the lawyer's own cases, voice input/output, and a rubric-based score report with student progress over time. |
+| **Notifications** | In-app bell with unread count, emailed sign-up/reset codes, and a daily reminder (08:00 Pakistan time) for hearings coming up; duplicate reminders for the same hearing are skipped. |
 
 Also built: sign-up with an emailed code, login with lockout after 5 failed
-attempts, sign-out that revokes tokens, and role-based dashboards for lawyers,
-clients and students. The **Practice Simulator** (court hearings for students
-and lawyers, in English and Urdu) is built, with ready-made family-law
-scenarios. **Notifications** are not built yet.
+attempts, and sign-out that revokes tokens, with role-based dashboards for
+lawyers, clients and students.
 
 ## Architecture
 
@@ -95,6 +95,9 @@ demo script turns them on.
 
 ## Repository layout
 
+A folder-by-folder tour, grouped by architecture layer, with a "feature → code"
+table, is in [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md). Short version:
+
 ```
 backend/
   app/
@@ -106,8 +109,9 @@ backend/
     models/        SQLAlchemy tables
     schemas/       Pydantic request and response models
     simulator/     Practice Simulator: scenarios, hearings, scoring, voices
-    repositories/  data access for users
-    middlewares/   current user, audit helpers
+    repositories/  data access for users and notifications
+    middlewares/   current user, audit log writer, security headers
+    jobs/          daily hearing-reminder job (notifications)
     core/          settings and feature flags, security, cookies, errors, logging
     db/            engine, sessions, column types
     utils/         email, placeholders
@@ -199,7 +203,8 @@ Set these in `backend/.env` (copy `backend/.env.example`). Never commit that fil
 | `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` | where uploads go and the size limit |
 | `SMTP_*` | email for sign-up codes |
 | `SIMULATOR_*` | Practice Simulator database, token and voice-cache limits |
-| `KB_V2`, `JUDGMENTS_V2`, `SCRAPED_V2`, `REASONING_V2` | feature flags; off by default, on in `start_demo.ps1` |
+| `KB_V2` | the current knowledge-base index; on by default |
+| `JUDGMENTS_V2`, `SCRAPED_V2`, `REASONING_V2` | feature flags; off by default, on in `start_demo.ps1` |
 
 The frontend reads only `VITE_API_BASE_URL` and `VITE_API_TIMEOUT_MS` (`frontend/.env`).
 
@@ -224,7 +229,7 @@ Knowledge Base are empty, and about 20 tests are skipped.
 ```powershell
 cd backend
 $env:HF_HUB_OFFLINE = "1"; $env:TRANSFORMERS_OFFLINE = "1"; $env:GROQ_API_KEY = ""
-python -m pytest                  # 850 passed, 20 skipped (offline: no AI calls, an in-memory database)
+python -m pytest                  # 1,047 passed, 1 skipped, 92% coverage (offline: no AI calls, an in-memory database)
 ruff check app
 
 cd ..\frontend

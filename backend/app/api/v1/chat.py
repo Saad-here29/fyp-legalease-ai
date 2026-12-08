@@ -25,6 +25,8 @@ router = APIRouter()
 
 
 class ChatMessageRequest(BaseModel):
+    """Request body for sending a message to the AI legal assistant."""
+
     message: str = Field(min_length=1, max_length=4000)
     session_id: uuid.UUID | None = None
     case_id: uuid.UUID | None = None
@@ -34,6 +36,8 @@ class ChatMessageRequest(BaseModel):
 
 
 class CitationRef(BaseModel):
+    """A single citation referenced by a chat answer."""
+
     # Knowledge-base v2 passages add section, heading, source_url and doc_id;
     # they're passed through only when present, so v1 citations are unchanged.
     model_config = ConfigDict(extra="allow")
@@ -44,6 +48,8 @@ class CitationRef(BaseModel):
 
 
 class ChatMessageResponse(BaseModel):
+    """Response from the AI legal assistant for a chat message."""
+
     # With JUDGMENTS_V2 on, also "case_law": the judgment paragraphs given to
     # the model (doc_id, court, year, case_number, paragraph, excerpt,
     # relevance). Off: exactly as before.
@@ -59,11 +65,14 @@ class ChatMessageResponse(BaseModel):
 
 
 class ChatOptions(BaseModel):
+    """Which optional chat features are currently switched on."""
+
     family_index: bool          # the page shows its "Family law" switch only when on
 
 
 @router.get("/options", response_model=ChatOptions, summary="Chat features switched on")
 def chat_options(_user: CurrentUser):
+    """Return which optional chat features (such as the family-law index) are enabled."""
     return ChatOptions(family_index=settings.FAMILY_INDEX)
 
 
@@ -73,6 +82,7 @@ def chat_options(_user: CurrentUser):
     summary="List my chat sessions",
 )
 def list_sessions(user: CurrentUser, db: Session = Depends(get_db)):
+    """List the current user's chat sessions."""
     return LegalChatService(db).list_sessions(user)
 
 
@@ -86,6 +96,7 @@ def session_history(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Return the full message history for a chat session."""
     return LegalChatService(db).get_history(session_id, user)
 
 
@@ -101,6 +112,7 @@ def send_message(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    """Ask the AI legal assistant a question and get a RAG-grounded, Pakistani-law-scoped answer."""
     prompt_guard.check_user_input(payload.message, "chat message")
     return LegalChatService(db).send(
         user=user,

@@ -1,3 +1,4 @@
+// Case brief shown before a simulated hearing: facts, documents, goals and who is in court; "Begin the hearing" starts it.
 import { FileText, Gavel, Loader2, Target, TriangleAlert, UserRound } from "lucide-react";
 import { LANGUAGE_LABEL } from "./meta";
 import "./urdu.css";

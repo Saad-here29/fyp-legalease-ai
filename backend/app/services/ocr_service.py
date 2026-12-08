@@ -53,6 +53,8 @@ class OCRService:
     upload request (a scanned page takes a few seconds)."""
 
     def extract(self, path: Path, mime_type: str | None = None) -> str:
+        """Extract text from a saved file by its extension (pdf/docx/txt/png/jpg/jpeg).
+        Raises UnsupportedMediaType for any other suffix."""
         suffix = path.suffix.lower().lstrip(".")
         if suffix == "pdf":
             return self._extract_pdf(path)
@@ -196,6 +198,7 @@ def ocr_available() -> bool:
 
 
 def get_ocr_service() -> OCRService:
+    """Module-level singleton OCRService, created on first call."""
     global _singleton
     if _singleton is None:
         _singleton = OCRService()

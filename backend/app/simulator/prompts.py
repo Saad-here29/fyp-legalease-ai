@@ -115,6 +115,7 @@ OLDER_STATEMENT_CHARS = 140
 
 
 def word_count(text: str) -> int:
+    """The number of whitespace-separated words in `text`."""
     return len(text.split())
 
 
@@ -191,6 +192,7 @@ def build_system(scenario: dict[str, Any], flavour: str, language: str, user_tur
 # ---------------------------------------------------------------- coach hint
 
 def build_coach_system(scenario: dict[str, Any]) -> str:
+    """The system prompt for the on-demand coach hint: one short, technique-level nudge, no secrets revealed."""
     ep = scenario["expected_points"]
     return (
         f"You are a patient coach for a law student practising: {scenario['title']} "

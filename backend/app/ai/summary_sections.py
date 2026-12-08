@@ -93,6 +93,8 @@ def extract_clauses_and_risks(summary: str) -> tuple[list[str], list[str]]:
     sections = _section_bodies(summary or "")
 
     def find(num: int, *keywords: str) -> list[str]:
+        """Items of section `num` if its title matches one of `keywords`,
+        else the first section anywhere whose title does; else []."""
         if num in sections and any(k in sections[num][0].lower() for k in keywords):
             return _items(sections[num][1])
         for title, body in sections.values():   # numbering drifted

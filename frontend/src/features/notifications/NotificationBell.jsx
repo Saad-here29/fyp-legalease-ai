@@ -1,3 +1,4 @@
+// Notification bell: polls the unread count and opens a panel of recent notifications that link to their case or page.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

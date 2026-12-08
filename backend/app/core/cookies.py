@@ -35,6 +35,7 @@ def _cookie_kwargs(*, max_age: int) -> dict:
 
 
 def set_auth_cookies(response: Response, *, access_token: str, refresh_token: str) -> None:
+    """Set the access and refresh tokens as HttpOnly cookies, each with its own expiry."""
     response.set_cookie(
         ACCESS_COOKIE,
         access_token,
@@ -48,5 +49,6 @@ def set_auth_cookies(response: Response, *, access_token: str, refresh_token: st
 
 
 def clear_auth_cookies(response: Response) -> None:
+    """Delete both auth cookies, e.g. on logout."""
     response.delete_cookie(ACCESS_COOKIE, path="/")
     response.delete_cookie(REFRESH_COOKIE, path="/")
